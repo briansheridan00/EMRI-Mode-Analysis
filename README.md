@@ -1,6 +1,12 @@
-### EMRI Mode Analysis
+### EMRI Mode Analysis with FEW and Parameter Search Modal Bounds 
 
-Suite of code to analyse EMRI modes using the FastEMRIWaveforms (FEW) package, performing a comprehensive restricted parameter search to identify relevant modes. 
+This directory serves as a collection of code to perform a parameter search on the modal bounds of the FEW EMRI waveform generator. 
 
-Results demonstrate a comprehensive overivew of necessary modes needed to run EMRI waveforms. 
+The root directory holds the main script to run the parameter search, `~/main_file.py`. This file can be run with a variety of different input conditions, found in the configuration file at `~/src/ConfigFiles/configuration.toml`. 
+
+Results from both the interpolant generation and the parameter search procedure are saved in `~/ResultsData/`. Specifically, the interpolant points are saved at `~/ResultsData/InterpolantResults/saved_interpolant.h5`, while the parameter search results are saved at `~/ResultsData/SearchResults/`.
+
+The configuration files are found in `/ConfigFiles/`, as previously mentioned. There are specifically two configuration files, namely `~/ConfigFiles/configuration.toml` and `~/ConfigFiles/configuration_interpolant.toml`. The former sets the toggling for the parameter search procedure from the main file in the root of the directory, while the latter asserts the conditions for the interpolant generation. 
+
+A file containing all of the necessary import packages is available at `~/src/imports_file.py` and is loaded into each of the necessary files which require packages, including the main file. 
 

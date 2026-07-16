@@ -1,0 +1,35 @@
+### === Configuration file to create 4D interpolants === 
+
+# --- File information --- 
+save_file_name = "saved_interpolant"  # Name of the HDF5 file to save interpolant data. 
+
+# --- Physics Target ---
+global_target_T_value = 0.1        # Surface of constant inspiral time in years. 
+fixed_xI0 = 1.0 
+
+
+# --- Primary Mass (m1) Settings ---  
+m1_bounds = [5.0, 7.0]             # log10 bounds (10^5 to 10^7 solar masses).
+m1_number_points = 35              # Number of points along log10(m1) axis. 
+m1_range_skew_exponent = 1.00      # Value to shift uniform range into skewed range (set to 1 for uniform). 
+
+# --- Secondary Mass (m2) Settings --- 
+m2_bounds = [1.0, 2.0]             # log10 bounds (1.0 = 10 M_o, 2.0 = 100 M_o).
+m2_number_points = 25              # Number of points along log10(m2) axis. 
+m2_range_skew_exponent = 1.00      # Value to shift uniform range into skewed range (set to 1 for uniform). 
+
+# --- Spin (a) settings --- 
+a_bounds = [0.0, 0.998]            # Zero to extremal spin bounds.
+a_number_points = 35               # Number of points along spin axis. 
+a_range_skew_exponent = 0.35       # Strongly pushes grid points toward high spin values. 
+
+# --- Initial eccentricity settings --- 
+e0_bounds = [0.0, 0.8]       # Zero to high initial eccentricity bounds
+e0_number_points = 30              # Number of points along eccentriciy axis. 
+e0_range_skew_exponent = 0.75      # Gently pushes points to capture high eccentricities.
+
+
+# --- Verification & Interpolation Setup ---
+number_of_testing_points = 50      # Independent random test points to verify 4D accuracy. 
+interpolant_method = "cubic"       # Interpolation method options: "cubic", "linear", "nearest". 
+contour_grids_shape = [5, 5]       # Number of rows/columns of m1/m2 masses for contour plots. 
