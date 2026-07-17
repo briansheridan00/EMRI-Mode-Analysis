@@ -24,7 +24,7 @@ a_number_points = 35               # Number of points along spin axis.
 a_range_skew_exponent = 0.35       # Strongly pushes grid points toward high spin values. 
 
 # --- Initial eccentricity settings --- 
-e0_bounds = [0.0, 0.8]       # Zero to high initial eccentricity bounds
+e0_bounds = [0.0, 0.8]             # Zero to high initial eccentricity bounds
 e0_number_points = 30              # Number of points along eccentriciy axis. 
 e0_range_skew_exponent = 0.75      # Gently pushes points to capture high eccentricities.
 

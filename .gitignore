@@ -1,0 +1,17 @@
+### Compiled material  
+__pycache__/ 
+*.pyc
+*.pyo
+*.pyd
+
+### Utilities and Tools 
+/.vscode  
+
+### Generated Interpolation Data
+/ResultsData/InterpolantResults/generation_output_log.txt
+/ResultsData/InterpolantResults/saved_interpolant.h5
+/ResultsData/InterpolantResults/interpolated_values_plot.png
+
+### Testing Material 
+/TestNotebooks
+
