@@ -1,0 +1,20 @@
+# Python bytecode
+__pycache__/
+*.pyc
+
+# Jupyter
+Notebooks/*
+.ipynb_checkpoints/
+
+# Generated results (keep per-dir READMEs tracked)
+ResultsData/**/*.h5
+ResultsData/**/*.png
+ResultsData/**/*_log.txt
+
+# SLURM logs
+logs/
+*.out
+*.err
+
+# macOS
+.DS_Store
