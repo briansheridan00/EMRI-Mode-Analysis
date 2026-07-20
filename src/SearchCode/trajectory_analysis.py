@@ -17,8 +17,12 @@ if str(PROJECT_ROOT) not in sys.path:
 import few
 print(rf"Few version: {few.__version__}")
 print(rf"Few module location: {few.__file__}")  
-    
+
 from src.imports_file import * 
+
+from few.utils.constants import GM_SUN
+from few.utils.constants import PARSEC
+from few.utils.constants import SPEED_OF_LIGHT 
 
 
 ### For a parameter combination, 
@@ -173,7 +177,7 @@ def parameters_to_powers(
         raise ValueError(f"PSD_curve option not recognised. Please choose from {accepted_PSD_curve_options}.")
 
     if verbose == True: 
-        print(f"...Generating powers with {PSD_curve} PSD curve...")
+        print(f"\nGenerating powers with {PSD_curve} PSD curve ...") 
 
     # Produce noise weighted power arrays. 
     if PSD_curve == "LISA":
@@ -261,20 +265,94 @@ def selection_from_parameters(
     threshold_list = [1e-5, 1e-4, 1e-3, 1e-2, 1e-1], # List of thresholds to perform mode selection on. 
     phi = np.pi/2.0, xI0 = 1.0,   # Fixed parameters. 
     T_duration_pad = 10.0,        # Define long inspiral duration to pad values to reach merger (given arbitrary p0). 
-    PSD_curve = "flat",           # Options: "flat", "LISA", or "both".      
+    PSD_curve = "flat",           # Options: "flat", "LISA", or "all".      
     sensitivity_function = None,  # If provided, will return LISA weighted mode selection. 
     amplitudes_method = "custom", # Options are: "mode_selector", or "custom". 
     mode_selector_module = None,  # Requires: ModeSelector(amp_module, ylm_generator=ylm_gen, force_backend="cpu")     
     aggregate_bool = True,        # Aggregate positive and negative m values. Should be kept to True. 
-    verbose = False,              # Print out the various progress statements within functions.     
+    include_refined_results = True, # Include some analysis results of the raw powers and selected modes. 
+    target_Snr_dist = 1,          # Target effective SNR distance calculation in Gpc. 
+    verbose = False,              # Print out the various progress statements within functions.
 ): 
+
+    """ 
+    Parameters
+    ----------
+    a : float
+        Dimensionless spin parameter of the primary massive black hole (-0.998 <= a <= 0.998).
+    e0 : float
+        Initial eccentricity of the secondary compact object at the start of the trajectory.
+    p0 : float
+        Initial separation of the orbit in geometric units.
+    theta : float
+        Polar viewing angle of the observer relative to the binary's orbital plane.
+    m1 : float
+        Mass of the primary massive black hole in units of Solar Masses (M_sun).
+    m2 : float
+        Mass of the secondary compact object (the companion) in units of Solar Masses (M_sun).
+    trajectory_module : object
+        Instantiated FEW inspiral trajectory module (e.g., EMRIInspiral).
+    amplitude_generator : object
+        Instantiated FEW amplitude evaluation module.
+    harmonics_generator : object
+        Instantiated FEW spherical harmonics module.
+    threshold_list : list of float, optional
+        A list of cumulative power thresholds used to select dominant harmonic modes.
+        Default is [1e-5, 1e-4, 1e-3, 1e-2, 1e-1].
+    phi : float, optional
+        Azimuthal viewing angle of the observer. Default is np.pi / 2.0.
+    xI0 : float, optional
+        Initial cosine of the orbital inclination (set to 1.0 for equatorial orbits). Default is 1.0.
+    T_duration_pad : float, optional
+        Padding duration in years to ensure the trajectory calculation spans up to the merger. Default is 10.0.
+    PSD_curve : str, optional
+        Determines the noise weighting method applied to the mode powers. Options are "flat", "LISA", 
+        or "all" to compute both. Default is "flat".
+    sensitivity_function : function, optional
+        The analytical or numerical LISA noise Power Spectral Density (PSD) profile function.
+        Required if PSD_curve is set to "LISA" or "all". Default is None.
+    amplitudes_method : str, optional
+        The pipeline routine used for amplitude calculations. Options are "mode_selector" or "custom".
+        Default is "custom".
+    mode_selector_module : object, optional
+        An instantiated FEW ModeSelector class object. Required if amplitudes_method is "mode_selector".
+        Default is None.
+    aggregate_bool : bool, optional
+        If True, combines the mode tracking array data over symmetric positive and negative azimuthal 
+        harmonic indexes m. Default is True.
+    include_refined_results : bool, optional
+        If True, post-processes raw arrays to attach extra diagnostic properties inside the output data. 
+        Default is True.
+    target_Snr_dist : float, optional
+        The reference target astrophysical distance profile evaluated in Gigaparsecs (Gpc) for optimal 
+        effective SNR estimations. Default is 1.
+    verbose : bool, optional
+        If True, triggers status logs and physical execution timescales directly to the stdout console.
+        Default is False.
+
+    Returns
+    -------
+    results_dictionary : dict
+        A compiled payload mapping tracking properties, mode indices, and power footprints.
+        Key contents include:
+            - parameters      : List tracking the original physical configuration array. 
+                                More specifically, these are individually "a", "e0", "p0", "theta", "m1", "m2",
+                                "T_maximum_yr", "T_inspiral_sec"
+            - "thresholds"    : A list of the threshold values with which mode selection is performed. 
+            - "powers_flat"   : Array of raw unweighted mode powers (if PSD_curve is "flat" or "all").
+            - "powers_LISA"   : Array of instrument noise-weighted mode powers (if PSD_curve is "LISA" or "all").
+            - "full_modes"    : The full array of  [l, m, k, n] modes.
+            - "selected_modes": Nx4 boolean array representing selected modes from full list. 
+                                More specifically, either "selected_modes_flat" or "selected_modes_LISA". 
+            - "selected_mode_number": Selected number of modes, for either "flat" or "LISA", appended
+                                to the end of the key name, to indicates number of retained modes per threshold. 
+            - "effective_LISA_SNR_distance_Gpc": Distance from source in Gpc. 
+            - "effective_LISA_SNR_value": Approximate measured SNR at target distance. 
+    """
+
     # Define dictionary to contain results for this single parameter combination. 
     results_dictionary = dict() 
 
-    #if verbose == True: 
-    #    print(f"\n=== Analysing parameter combination: === "
-    #          +f"\n -> (a,e0,p0,theta,m1,m2): {np.array([a, e0, p0, theta, m1, m2])}" 
-    #          +f"\n======================================== ")
     if verbose:
         # Define labels and values
         labels = ["a", "e0", "p0", "theta", "m1", "m2"]
@@ -302,7 +380,8 @@ def selection_from_parameters(
     results_dictionary["thresholds"] = threshold_list 
 
     # Check for accepted PSD curve weightings. 
-    accepted_PSD_curve_options = {"flat", "LISA", "both"}
+    psd_base_options = {"flat", "LISA"}
+    accepted_PSD_curve_options = psd_base_options | {"all"}
     if PSD_curve not in accepted_PSD_curve_options: 
         raise ValueError(f"PSD_curve option not recognised. Please choose from {accepted_PSD_curve_options}.")
 
@@ -317,9 +396,13 @@ def selection_from_parameters(
             ) 
         selected_modes_temp = mode_selector_th(powers_temp, modes_full_temp, thresholds=threshold_list) 
 
+        results_dictionary["full_modes"] = modes_full_temp
         results_dictionary["powers_"+str(PSD_curve)] = powers_temp
         results_dictionary["selected_modes_"+str(PSD_curve)] = selected_modes_temp  
         results_dictionary["T_inspiral_sec"] = inspiral_time_seconds_temp 
+
+        if verbose == True:
+            print(f"[+] Powers calculated and mode selection completed.") 
 
 
     elif PSD_curve == "LISA":
@@ -332,12 +415,16 @@ def selection_from_parameters(
             ) 
         selected_modes_temp = mode_selector_th(powers_temp, modes_full_temp, thresholds=threshold_list) 
 
+        results_dictionary["full_modes"] = modes_full_temp
         results_dictionary["powers_"+str(PSD_curve)] = powers_temp
         results_dictionary["selected_modes_"+str(PSD_curve)] = selected_modes_temp  
-        results_dictionary["T_inspiral_sec"] = inspiral_time_seconds_temp           
+        results_dictionary["T_inspiral_sec"] = inspiral_time_seconds_temp 
+        
+        if verbose == True:
+            print(f"[+] Powers calculated and mode selection completed.")         
 
 
-    elif PSD_curve == "both":
+    elif PSD_curve == "all":
         powers_temp_flat, modes_full_temp_flat, inspiral_time_seconds_temp_flat = parameters_to_powers(
             a, e0, p0, theta, m1, m2, 
             trajectory_module, amplitude_generator, harmonics_generator, 
@@ -350,6 +437,7 @@ def selection_from_parameters(
             thresholds=threshold_list
             ) 
         
+        results_dictionary["full_modes"] = modes_full_temp_flat
         results_dictionary["powers_flat"] = powers_temp_flat
         results_dictionary["selected_modes_flat"] = selected_modes_temp_flat        
 
@@ -373,19 +461,59 @@ def selection_from_parameters(
 
         results_dictionary["T_inspiral_sec"] = inspiral_time_seconds_temp_flat   
         
+        if verbose == True:
+            print(f"[+] Powers calculated and mode selection completed.")         
+
     else: 
         raise ValueError(f"PSD curve not recognised.") 
 
 
-    psd_printing_options = {"flat", "LISA"}
-    if verbose == True: 
-        for psd_option in psd_printing_options:
-            if "selected_modes_"+str(psd_option) in results_dictionary.keys():
-                print(f"\n=> Number of retained modes for {psd_option} PSD curve: ")
+
+    # Include more refined results if desired. 
+    # -> Further results include: 
+    #   => Number of modes retained per threshold. 
+    #   => Effective LISA weighted SNR value.     
+    if include_refined_results == True:  
+
+        # PSD dependent quantities. 
+        for psd_option in psd_base_options:
+
+            # Mode selection cardinality. 
+            if "selected_modes_"+str(psd_option) in results_dictionary.keys(): 
+                retained_cardinality_list = [] 
+
                 for i, th in enumerate(threshold_list):
                     mode_list_temp = results_dictionary["selected_modes_"+str(psd_option)][i]
                     retained_mode_number_temp = np.sum( mode_list_temp ) # Sum boolean True values. 
-                    print(f"    ->Threshold value {th}: { retained_mode_number_temp } retained modes.") 
+                    retained_cardinality_list.append(retained_mode_number_temp) 
+
+                retained_cardinality_arr = np.array(retained_cardinality_list) 
+                results_dictionary["selected_mode_number_"+str(psd_option)] = retained_cardinality_arr
+
+                if verbose == True: 
+                    print(f"\n=> Number of retained modes for {psd_option} PSD curve: ")
+                    for i, th in enumerate(threshold_list):
+                        print(f"   ->Threshold value {th}: {retained_cardinality_arr[i]} retained modes.") 
+
+
+
+        # Effective SNR values from LISA weighted powers. 
+        if "powers_LISA" in results_dictionary.keys():  
+            SNR_CONVERSION_1GPC = GM_SUN / (1e9 * PARSEC * (SPEED_OF_LIGHT**2 ) )  
+            output_powers = results_dictionary["powers_LISA"] 
+
+            raw_snr = np.sqrt(np.sum(output_powers)) # Make sure sqrt().
+            mu = m2 # Use the secondayr mass in solar masses. 
+            snr_at_1gpc = raw_snr * mu * SNR_CONVERSION_1GPC
+            d_target_gpc = target_Snr_dist  # Target SNR distance in Gpc.
+            snr_at_target = snr_at_1gpc * (1.0 / d_target_gpc) 
+
+            results_dictionary["effective_LISA_SNR_distance_Gpc"] = d_target_gpc
+            results_dictionary["effective_LISA_SNR_value"] = snr_at_target  
+            
+            if verbose == True: 
+                print(f"\nEffective SNR at {d_target_gpc} Gpc: {snr_at_target:.2f}") 
+
 
     return results_dictionary 
 
