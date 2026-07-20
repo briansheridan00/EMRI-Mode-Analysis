@@ -1,6 +1,11 @@
 # Python bytecode
 __pycache__/
 *.pyc
+*.pyo
+*.pyd
+
+### Utilities and Tools 
+/.vscode  
 
 # Jupyter
 Notebooks/*
@@ -10,6 +15,9 @@ Notebooks/*
 ResultsData/**/*.h5
 ResultsData/**/*.png
 ResultsData/**/*_log.txt
+
+### Testing Material 
+/TestNotebooks
 
 # SLURM logs
 logs/
