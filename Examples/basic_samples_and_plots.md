@@ -9,6 +9,8 @@ The functions are available at:
 - `update_sample_p0()` is found at `~/src/SearchCode/p0_manipulation.py`.
 - `plot_parameter_grid()` is found at `~/src/AnalysisCode/plotting_functions.py`.
 
+The full parameter sample generation script can be found at ` ~/src/SearchCode/script_sample_generation.py` with configuration file at `~/src/ConfigFiles/configuration_parameter_generation.toml`, which fully inegrates all necessary steps. This example markdown file is purely to illustrate the separate mechanisms and functions at play to generate samples. 
+
 
 ```python
 import numpy as np
