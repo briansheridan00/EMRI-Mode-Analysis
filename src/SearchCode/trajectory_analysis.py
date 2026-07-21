@@ -131,8 +131,8 @@ def parameters_to_powers(
     # Trajectory evaluation 
     traj_pars = [m1, m2, a, p0, e0, xI0] 
     t, p, e, xI, Phi_phi, Phi_theta, Phi_r = trajectory_module(*traj_pars, T=T_duration_pad) 
+    traj_inspiral_time_seconds = ( t[-1] - t[0] ) 
     if verbose: 
-        traj_inspiral_time_seconds = ( t[-1] - t[0] ) 
         traj_inspiral_time_days = traj_inspiral_time_seconds / (60 * 60 * 24) 
         traj_inspiral_time_years = traj_inspiral_time_seconds / (60 * 60 * 24 * 365.25)  
         print(f"\nTraj. duration: {traj_inspiral_time_years} yr, \n"

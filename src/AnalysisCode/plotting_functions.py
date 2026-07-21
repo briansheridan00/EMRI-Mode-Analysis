@@ -1,6 +1,10 @@
 import matplotlib.pyplot as plt
 import numpy as np
+import matplotlib.patches as patches
+from matplotlib.colors import ListedColormap
 
+
+### Plot geenrated parameter sample points. 
 def plot_parameter_grid(
     samples, 
     parameter_labels=None, 
@@ -92,4 +96,187 @@ def plot_parameter_grid(
     # Add a main title & adjust spacing cleanly
     plt.suptitle(f"Parameter Samples vs. {x_label}", fontsize=13, weight="bold", y=0.98)
     plt.tight_layout()
+    #plt.show()
+
+    return fig, axes  # Returned figure and axes handles 
+
+
+### Plot the selected modes over threshold with reference to full extended modes 
+#   and optionally the previous mode limits. 
+def plot_selected_modes(
+    full_modes, 
+    modes_masks=None, 
+    thresholds=None, 
+    show_box=True, 
+    figsize=(14, 6), 
+    title_str="", 
+    colour_map="viridis", 
+    max_l_old=10.5, 
+    max_n_old=55.5,
+    save_file_location="modal_space_map.png", 
+    savefig=False,
+    ): 
+    full_modes = np.asarray(full_modes)
+
+    if full_modes.ndim != 2 or full_modes.shape[1] != 4:
+        raise ValueError("full_modes must be a 2D array with shape (N,4)")
+
+    # Extract coordinates: [l, m, k, n] without absolute values
+    l_vals = full_modes[:, 0].astype(int)
+    m_vals = full_modes[:, 1].astype(int)
+    n_vals = full_modes[:, 3].astype(int)
+
+    l_min, l_max = l_vals.min(), l_vals.max()
+    m_min, m_max = m_vals.min(), m_vals.max()
+    n_min, n_max = n_vals.min(), n_vals.max()
+
+    # Base masks for all existing background modes
+    mask_n = np.zeros((n_max - n_min + 1, l_max - l_min + 1), dtype=bool)
+    mask_m = np.zeros((m_max - m_min + 1, l_max - l_min + 1), dtype=bool)
+
+    mask_n[n_vals - n_min, l_vals - l_min] = True
+    mask_m[m_vals - m_min, l_vals - l_min] = True
+
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=figsize, layout="constrained") #constrained_layout=True)
+
+    extent_l = [l_min - 0.5, l_max + 0.5]
+    extent_n = extent_l + [n_min - 0.5, n_max + 0.5]
+    extent_m = extent_l + [m_min - 0.5, m_max + 0.5]
+
+    alpha_val = 0.5 if modes_masks is not None else 0.95
+
+    # Plot base available grid backgrounds
+    ax1.imshow(
+        mask_n, origin="lower", cmap="Greens", interpolation="none", 
+        extent=extent_n, aspect="auto", alpha=alpha_val
+        )
+    ax2.imshow(
+        mask_m, origin="lower", cmap="Greens", interpolation="none", 
+        extent=extent_m, aspect="auto", alpha=alpha_val
+        )
+
+    cmap_values = {
+        "plasma": plt.cm.plasma, 
+        "viridis": plt.cm.viridis, 
+        "yellow_red": plt.cm.YlOrRd,
+    }
+
+    # Overlay threshold layers
+    if modes_masks is not None:
+        modes_masks = np.asarray(modes_masks)
+
+        if thresholds is None:
+            thresholds = np.arange(len(modes_masks))
+
+        cmap = cmap_values.get(colour_map, plt.cm.viridis)
+        colors = cmap(np.linspace(0.15, 0.95, len(modes_masks)))
+
+        for i, (mode_mask, th) in enumerate(zip(modes_masks, thresholds)):
+            selected_modes = full_modes[mode_mask]
+            
+            overlay_n = np.zeros_like(mask_n, dtype=bool)
+            overlay_m = np.zeros_like(mask_m, dtype=bool)
+
+            if len(selected_modes):
+                l_sel = selected_modes[:, 0].astype(int)
+                m_sel = selected_modes[:, 1].astype(int)
+                n_sel = selected_modes[:, 3].astype(int)
+
+                overlay_n[n_sel - n_min, l_sel - l_min] = True
+                overlay_m[m_sel - m_min, l_sel - l_min] = True
+
+            cmap_single = ListedColormap([(0, 0, 0, 0), colors[i]])
+
+            ax1.imshow(
+                overlay_n.astype(int), 
+                origin="lower", interpolation="none", 
+                extent=extent_n, aspect="auto", 
+                cmap=cmap_single, vmin=0, vmax=1)
+            ax2.imshow(
+                overlay_m.astype(int), 
+                origin="lower", interpolation="none", 
+                extent=extent_m, aspect="auto", 
+                cmap=cmap_single, vmin=0, vmax=1)
+
+        # Setup shared Legends
+        structure_handles = [
+            patches.Patch(facecolor="green", alpha=alpha_val, label="Full Extent"),
+        ]
+        if show_box:
+            structure_handles.append(
+                patches.Patch(edgecolor="crimson", facecolor="none", hatch="///", label="Old Limits", linewidth=2.0)
+            )
+
+        # Helper to convert float values to beautiful LaTeX power-of-10 strings
+        def latex_float(f):
+            float_str = "{0:.0e}".format(f)
+            base, exponent = float_str.split("e")
+            # Clean up the sign and leading zeros from the exponent string
+            exponent = int(exponent)
+            if float(base) == 1.0:
+                return rf"$\epsilon = 10^{{{exponent}}}$"
+            return rf"$\epsilon = {base} \times 10^{{{exponent}}}$"
+
+        # Updated threshold handles generation block:
+        threshold_handles = [
+            patches.Patch(facecolor=colors[i], label=latex_float(th))
+            for i, th in enumerate(thresholds)
+        ]
+
+        legend_location = {ax1: "upper right", ax2: "lower right"}
+        for ax in [ax1, ax2]:
+            leg1 = ax.legend(handles=structure_handles, loc="upper left", title="Modal Extent")
+            ax.add_artist(leg1)
+            ax.legend(handles=threshold_handles, loc=legend_location[ax], title="Thresholds")
+
+    # Symmetric crimson boundary boxes
+    if show_box:
+        rect_n = patches.Rectangle(
+            (0, -max_n_old), max_l_old, 2 * max_n_old, 
+            fill=False, edgecolor="crimson", 
+            linewidth=2.0, linestyle="-", hatch="///", zorder=5)
+        ax1.add_patch(rect_n)
+
+    # Label setups
+    ax1.set_xlabel(r"$l$")
+    ax1.set_ylabel(r"$n$")
+    ax2.set_xlabel(r"$l$")
+    ax2.set_ylabel(r"$m$")
+
+    # Individual Subplot Titles
+    ax1.set_title(r"Mode Selection in $(l, n)$ Space", pad=12)
+    ax2.set_title(r"Mode Selection in $(l, m)$ Space", pad=12)
+
+    # Super Title with safety vertical spacing
+    if title_str:
+        fig.suptitle(title_str, fontsize=14, fontweight='bold', y=1.02)
+
+    plt.suptitle(title_str)
+
+    # Dynamic Ticks Allocation
+    l_ticks = np.arange(l_min, l_max + 1)
+    if len(l_ticks) > 15: l_ticks = l_ticks[::len(l_ticks) // 15]
+    
+    n_ticks = np.arange(n_min, n_max + 1)
+    if len(n_ticks) > 15: n_ticks = n_ticks[::len(n_ticks) // 15]
+
+    m_ticks = np.arange(m_min, m_max + 1)
+    if len(m_ticks) > 15: m_ticks = m_ticks[::len(m_ticks) // 15]
+
+    ax1.set_xticks(l_ticks)
+    ax1.set_yticks(n_ticks)
+    ax1.set_xlim(extent_l)
+    ax1.set_ylim(n_min - 0.5, n_max + 0.5)
+    ax1.grid(False)
+
+    ax2.set_xticks(l_ticks)
+    ax2.set_yticks(m_ticks)
+    ax2.set_xlim(extent_l)
+    ax2.set_ylim(m_min - 0.5, m_max + 0.5)
+    ax2.grid(False)
+
+    if savefig:
+        plt.savefig(save_file_location, dpi=300, bbox_inches="tight") 
+
     plt.show()
+

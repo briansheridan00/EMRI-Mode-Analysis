@@ -1,0 +1,32 @@
+### === Configuration file to create parameter samples and save in HDF5 file ===  
+
+# --- File information --- 
+save_file_name = "saved_parameter_samples"       # Name of the HDF5 file to save samples data. 
+author_list = "Brian Sheridan; Zachary Nasipak"  # Author names. 
+include_date_time = true                         # Include the date and time of file instantiation. 
+save_image_name = "generated_samples_plot"       # File name for grid plot of generated samples. 
+verbose_bool = true                              # Print out explicit steps. 
+
+
+# --- General parameter sample settings ---- 
+parameter_labels = ['a', 'e0', 'dp0', 'theta', 'log10_m1', 'log10_m2']   # Define param. object labels. If empty, we use default.   
+total_samples = 10_000                           # Total number of samples to generate. 
+file_sections = ["exploratory", "validation"]    # Define sections of HDF5 file. 
+section_sample_number_ratios = [0.8, 0.2]        # Ratios of samples between file sections (e.g. exploratory and validation).
+min_bounds = [0.0, 0.0, 0.1, 1.30, 5.0, 1.0]     # Minimum bounds of parameter ranges. 
+max_bounds = [0.998, 0.8, 10.0, 1.75, 7.0, 2.0]  # Maximum bounds of parameter ranges. 
+find_p0_base = true                              # Bool to find the p0 base values (from interpolant or constant value) to add the dp0 column to. 
+p0_base_value = "interpolant"                    # Options: "interpolant" or constant numeric value. 
+interpolation_file_name = "saved_interpolant"    # Assumes this is saved in "~/ResultsData/InterpolantResults/" as HDF5 file. 
+interpo_method = "cubic"                         # Interpolation method between points. Options. "cubic", "linear", "nearest".
+seed_number = 101                                # Seed number. Comment out if none desired. 
+
+
+# --- Exploratory Phase Settings --- 
+exploratory_sample_locations = ["bulk", "boundary"]  # Sample loc.s for "exploratory" file sec. Other loc.s default to bulk. 
+exploratory_location_split_ratios = [0.8, 0.2]   # Sample number split ratio between sample locations.  
+f_frac = [0.65, 0.75, 0.20, 0.50, 0.50, 0.50]    # F-fraction array for parameters.
+p_frac = [0.50, 0.50, 0.50, 0.50, 0.50, 0.50]    # P-fraction array for parameters. 
+extremal_vals = [0.998, 0.8, 0.1, 1.53938, 7.0, 1.0]  # Extremal values for boundary point sampling. 
+shuffle_samples = false                          # If true, we shuffle bulk and boundary samples for exploratory section. 
+
