@@ -46,7 +46,15 @@ Find a list here of the current files and a description of their operations:
         - The trajectory inspiral duration in seconds, `T_inspiral_sec`.
     If the refined analysis boolean value, `include_refined_results`, is set to true, then additional variables are processed and saved to the results dictionary. Additional results included in the results dictionary are then: 
         - The number of selected modes for each threhsold, for each of the respective PSD curves, e.g. `selected_mode_number_flat` or `selected_mode_number_LISA`.
-        - Given an inputted target distance away from the source, the effective SNR value is saved from the LISA weighted powers. The default distance is $1 \text{ Gpc}$. This distance is saved as `effective_LISA_SNR_distance_Gpc`. In order to calculate the effective SNR, the raw SNR is calculated as being the square root of the sum of the LISA weighted integrated powers, namely $\text{SNR}_{\text{raw}} = \sqrt{ \sum_i \text{Powers}_i }$, for $i$ in the list of modes. Then the effective SNR is calculated as $ \text{SNR}_{\text{estimate}} = \text{SNR}_{\text{raw}} \times m_2 \times \left( G M_{\odot} / d  c^2 \right) $, where $d$ is the distance, all values in SI units. This conversion therefore takes the geometrised unit square of sums SNR estimate and converts it into a roughly correct value. This value is then saved as `effective_LISA_SNR_value` in the results dictionary. 
+
+        - Given an inputted target distance away from the source, the effective SNR value is saved from the LISA weighted powers. The default distance is $1\text{ Gpc}$. This distance is saved as `effective_LISA_SNR_distance_Gpc`. In order to calculate the effective SNR, the raw SNR is calculated as being the square root of the sum of the LISA weighted integrated powers, namely $\text{SNR}_{\text{raw}} = \sqrt{ \sum_i \text{Powers}_i }$, for $i$ in the list of modes. 
+
+        - Then the effective SNR is calculated as:
+
+        $$\text{SNR}\_{\text{est}} = \text{SNR}\_{\text{raw}} \times m_2 \times \left( \frac{G M_{\odot}}{d c^2} \right)$$
+
+        - Here, $d$ is the distance, all values in SI units. This conversion therefore takes the geometrised unit square of sums SNR estimate and converts it into a roughly correct value. This value is then saved as `effective_LISA_SNR_value` in the results dictionary.
+
 
 
 
