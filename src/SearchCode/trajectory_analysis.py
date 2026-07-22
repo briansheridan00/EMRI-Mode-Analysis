@@ -18,6 +18,8 @@ import few
 print(rf"Few version: {few.__version__}")
 print(rf"Few module location: {few.__file__}")  
 
+from few.utils.modeselector import ModeSelector
+
 from src.imports_file import * 
 
 from few.utils.constants import GM_SUN
@@ -122,8 +124,8 @@ def parameters_to_powers(
     PSD_curve = "flat",       # Options: "flat" or "LISA". 
     sensitivity_function = None, 
     T_duration_pad = 10.0,    # Define long inspiral duration to pad values to reach merger (given arbitrary p0).     
-    amplitudes_method = "custom", # Options are: "mode_selector", or "custom". 
-    mode_selector_module = None, # Requires: ModeSelector(amp_module, ylm_generator=ylm_gen, force_backend="cpu") 
+    amplitudes_gen_method = "custom", # Options are: "custom", or "mode_selector_amps"
+    amplitudes_gen_mode_selector_module = None, # Instantiate with: ModeSelector(amp_module, ylm_generator=ylm_gen, force_backend="cpu") 
     aggregate_bool = True, 
     verbose = False, 
 ): 
@@ -140,26 +142,26 @@ def parameters_to_powers(
               +f"-> equivalently  {traj_inspiral_time_seconds} seconds. \n" 
               ) 
         
-    valid_methods = {"mode_selector", "custom"}
-    if amplitudes_method not in valid_methods:
-        raise ValueError(f"Invalid amplitudes_method '{amplitudes_method}'. Expected one of {valid_methods}")   
+    valid_methods = {"custom", "mode_selector_amps"}
+    if amplitudes_gen_method not in valid_methods:
+        raise ValueError(f"Invalid amplitudes_method '{amplitudes_gen_method}'. Expected one of {valid_methods}")   
 
-    if amplitudes_method == "mode_selector" and mode_selector_module is None: 
+    if amplitudes_gen_method == "mode_selector_amps" and amplitudes_gen_mode_selector_module is None: 
         raise ValueError(
             f"No instantiated mode selector module provided. Please pass instantiated version using: \n"
-            +f"ModeSelector(amp_module, ylm_generator=ylm_gen, force_backend='cpu') \n" 
+            +f"mode_selector_module = ModeSelector(amp_module, ylm_generator=ylm_gen, force_backend='cpu') \n" 
             +f"or similar.\n" 
             ) 
 
     # Amplitude and harmonic evaluation 
-    if amplitudes_method == "mode_selector":
-        (teuk_amps, ylms_out, lmodes_all, mmodes_all, kmodes_all, nmodes_all) = mode_selector_module(
+    if amplitudes_gen_method == "mode_selector_amps":  
+        (teuk_amps, ylms_out, lmodes_all, mmodes_all, kmodes_all, nmodes_all) = amplitudes_gen_mode_selector_module(
             t, a, p, e, xI, 
             theta, phi, 
             mode_selection="all"
             ) 
         modes_stacked = xp.array([ lmodes_all, mmodes_all, kmodes_all, nmodes_all, ]).T 
-    elif amplitudes_method == "custom":        
+    elif amplitudes_gen_method == "custom":        
         teuk_amps, ylms_out, modes_stacked = amplitudes_custom(
             a, p, e, xI, theta, phi, amplitude_generator, harmonics_generator
             ) 
@@ -266,9 +268,9 @@ def selection_from_parameters(
     phi = np.pi/2.0, xI0 = 1.0,   # Fixed parameters. 
     T_duration_pad = 10.0,        # Define long inspiral duration to pad values to reach merger (given arbitrary p0). 
     PSD_curve = "flat",           # Options: "flat", "LISA", or "all".      
-    sensitivity_function = None,  # If provided, will return LISA weighted mode selection. 
-    amplitudes_method = "custom", # Options are: "mode_selector", or "custom". 
-    mode_selector_module = None,  # Requires: ModeSelector(amp_module, ylm_generator=ylm_gen, force_backend="cpu")     
+    sensitivity_function = None,  # If provided, will return weighted mode selection. Default to LISA if None.
+    amplitudes_gen_method = "custom", # Options are: "mode_selector_amps", or "custom". 
+    amplitudes_gen_mode_selector_module = None,  # Requires: ModeSelector(amp_module, ylm_generator=ylm_gen, force_backend="cpu")     
     aggregate_bool = True,        # Aggregate positive and negative m values. Should be kept to True. 
     include_refined_results = True, # Include some analysis results of the raw powers and selected modes. 
     target_Snr_dist = 1,          # Target effective SNR distance calculation in Gpc. 
@@ -311,11 +313,11 @@ def selection_from_parameters(
     sensitivity_function : function, optional
         The analytical or numerical LISA noise Power Spectral Density (PSD) profile function.
         Required if PSD_curve is set to "LISA" or "all". Default is None.
-    amplitudes_method : str, optional
-        The pipeline routine used for amplitude calculations. Options are "mode_selector" or "custom".
+    amplitudes_gen_method : str, optional
+        The pipeline routine used for amplitude calculations. Options are "mode_selector_amps" or "custom".
         Default is "custom".
-    mode_selector_module : object, optional
-        An instantiated FEW ModeSelector class object. Required if amplitudes_method is "mode_selector".
+    amplitudes_gen_mode_selector_module : object, optional
+        An instantiated FEW ModeSelector class object. Required if amplitudes_gen_method is "mode_selector_amps".
         Default is None.
     aggregate_bool : bool, optional
         If True, combines the mode tracking array data over symmetric positive and negative azimuthal 
@@ -385,13 +387,25 @@ def selection_from_parameters(
     if PSD_curve not in accepted_PSD_curve_options: 
         raise ValueError(f"PSD_curve option not recognised. Please choose from {accepted_PSD_curve_options}.")
 
+    if PSD_curve == "LISA" and sensitivity_function is None: 
+        print(f"Non sensitivity function detected. Importing LISA curve data ...")
+        # produce sensitivity function
+        noise = np.genfromtxt(get_file_manager().get_file("LPA.txt"), names=True)  # LISA PSD
+        f, PSD = (
+            np.asarray(noise["f"], dtype=np.float64),
+            np.asarray(noise["ASD"], dtype=np.float64) ** 2,
+        )
+        sens_fn = CubicSplineInterpolant(f, PSD) 
+        sensitivity_function = sens_fn 
+
+
     # Add relevant information to dictionary, dependent on PSD curve. 
     if PSD_curve == "flat":
         powers_temp, modes_full_temp, inspiral_time_seconds_temp = parameters_to_powers(
             a, e0, p0, theta, m1, m2, 
             trajectory_module, amplitude_generator, harmonics_generator, 
             phi, xI0, PSD_curve, sensitivity_function, T_duration_pad, 
-            amplitudes_method, mode_selector_module, 
+            amplitudes_gen_method, amplitudes_gen_mode_selector_module, 
             aggregate_bool, verbose, 
             ) 
         selected_modes_temp = mode_selector_th(powers_temp, modes_full_temp, thresholds=threshold_list) 
@@ -410,7 +424,7 @@ def selection_from_parameters(
             a, e0, p0, theta, m1, m2, 
             trajectory_module, amplitude_generator, harmonics_generator, 
             phi, xI0, PSD_curve, sensitivity_function, T_duration_pad, 
-            amplitudes_method, mode_selector_module, 
+            amplitudes_gen_method, amplitudes_gen_mode_selector_module, 
             aggregate_bool, verbose, 
             ) 
         selected_modes_temp = mode_selector_th(powers_temp, modes_full_temp, thresholds=threshold_list) 
@@ -429,7 +443,7 @@ def selection_from_parameters(
             a, e0, p0, theta, m1, m2, 
             trajectory_module, amplitude_generator, harmonics_generator, 
             phi, xI0, "flat", sensitivity_function, T_duration_pad, 
-            amplitudes_method, mode_selector_module, 
+            amplitudes_gen_method, amplitudes_gen_mode_selector_module, 
             aggregate_bool, verbose, 
             ) 
         selected_modes_temp_flat = mode_selector_th(
@@ -445,7 +459,7 @@ def selection_from_parameters(
             a, e0, p0, theta, m1, m2, 
             trajectory_module, amplitude_generator, harmonics_generator, 
             phi, xI0, "LISA", sensitivity_function, T_duration_pad, 
-            amplitudes_method, mode_selector_module, 
+            amplitudes_gen_method, amplitudes_gen_mode_selector_module, 
             aggregate_bool, verbose, 
             ) 
         selected_modes_temp_LISA = mode_selector_th( 
@@ -466,7 +480,6 @@ def selection_from_parameters(
 
     else: 
         raise ValueError(f"PSD curve not recognised.") 
-
 
 
     # Include more refined results if desired. 
