@@ -115,13 +115,14 @@ def plot_selected_modes(
     max_n_old=55.5,
     save_file_location="modal_space_map.png", 
     savefig=False,
+    show=True,
     ): 
     full_modes = np.asarray(full_modes)
 
     if full_modes.ndim != 2 or full_modes.shape[1] != 4:
         raise ValueError("full_modes must be a 2D array with shape (N,4)")
 
-    # Extract coordinates: [l, m, k, n] without absolute values
+    # Extract coordinates: [l, m, k, n]
     l_vals = full_modes[:, 0].astype(int)
     m_vals = full_modes[:, 1].astype(int)
     n_vals = full_modes[:, 3].astype(int)
@@ -130,14 +131,14 @@ def plot_selected_modes(
     m_min, m_max = m_vals.min(), m_vals.max()
     n_min, n_max = n_vals.min(), n_vals.max()
 
-    # Base masks for all existing background modes
+    # Base masks for background modes
     mask_n = np.zeros((n_max - n_min + 1, l_max - l_min + 1), dtype=bool)
     mask_m = np.zeros((m_max - m_min + 1, l_max - l_min + 1), dtype=bool)
 
     mask_n[n_vals - n_min, l_vals - l_min] = True
     mask_m[m_vals - m_min, l_vals - l_min] = True
 
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=figsize, layout="constrained") #constrained_layout=True)
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=figsize, layout="constrained")
 
     extent_l = [l_min - 0.5, l_max + 0.5]
     extent_n = extent_l + [n_min - 0.5, n_max + 0.5]
@@ -149,11 +150,11 @@ def plot_selected_modes(
     ax1.imshow(
         mask_n, origin="lower", cmap="Greens", interpolation="none", 
         extent=extent_n, aspect="auto", alpha=alpha_val
-        )
+    )
     ax2.imshow(
         mask_m, origin="lower", cmap="Greens", interpolation="none", 
         extent=extent_m, aspect="auto", alpha=alpha_val
-        )
+    )
 
     cmap_values = {
         "plasma": plt.cm.plasma, 
@@ -191,14 +192,15 @@ def plot_selected_modes(
                 overlay_n.astype(int), 
                 origin="lower", interpolation="none", 
                 extent=extent_n, aspect="auto", 
-                cmap=cmap_single, vmin=0, vmax=1)
+                cmap=cmap_single, vmin=0, vmax=1
+            )
             ax2.imshow(
                 overlay_m.astype(int), 
                 origin="lower", interpolation="none", 
-                extent=extent_m, aspect="auto", 
-                cmap=cmap_single, vmin=0, vmax=1)
+                extent=extent_n if 'extent_m' not in locals() else extent_m, aspect="auto", 
+                cmap=cmap_single, vmin=0, vmax=1
+            )
 
-        # Setup shared Legends
         structure_handles = [
             patches.Patch(facecolor="green", alpha=alpha_val, label="Full Extent"),
         ]
@@ -207,17 +209,14 @@ def plot_selected_modes(
                 patches.Patch(edgecolor="crimson", facecolor="none", hatch="///", label="Old Limits", linewidth=2.0)
             )
 
-        # Helper to convert float values to beautiful LaTeX power-of-10 strings
         def latex_float(f):
             float_str = "{0:.0e}".format(f)
             base, exponent = float_str.split("e")
-            # Clean up the sign and leading zeros from the exponent string
             exponent = int(exponent)
             if float(base) == 1.0:
                 return rf"$\epsilon = 10^{{{exponent}}}$"
             return rf"$\epsilon = {base} \times 10^{{{exponent}}}$"
 
-        # Updated threshold handles generation block:
         threshold_handles = [
             patches.Patch(facecolor=colors[i], label=latex_float(th))
             for i, th in enumerate(thresholds)
@@ -229,31 +228,25 @@ def plot_selected_modes(
             ax.add_artist(leg1)
             ax.legend(handles=threshold_handles, loc=legend_location[ax], title="Thresholds")
 
-    # Symmetric crimson boundary boxes
     if show_box:
         rect_n = patches.Rectangle(
             (0, -max_n_old), max_l_old, 2 * max_n_old, 
             fill=False, edgecolor="crimson", 
-            linewidth=2.0, linestyle="-", hatch="///", zorder=5)
+            linewidth=2.0, linestyle="-", hatch="///", zorder=5
+        )
         ax1.add_patch(rect_n)
 
-    # Label setups
     ax1.set_xlabel(r"$l$")
     ax1.set_ylabel(r"$n$")
     ax2.set_xlabel(r"$l$")
     ax2.set_ylabel(r"$m$")
 
-    # Individual Subplot Titles
     ax1.set_title(r"Mode Selection in $(l, n)$ Space", pad=12)
     ax2.set_title(r"Mode Selection in $(l, m)$ Space", pad=12)
 
-    # Super Title with safety vertical spacing
     if title_str:
         fig.suptitle(title_str, fontsize=14, fontweight='bold', y=1.02)
 
-    plt.suptitle(title_str)
-
-    # Dynamic Ticks Allocation
     l_ticks = np.arange(l_min, l_max + 1)
     if len(l_ticks) > 15: l_ticks = l_ticks[::len(l_ticks) // 15]
     
@@ -278,5 +271,5 @@ def plot_selected_modes(
     if savefig:
         plt.savefig(save_file_location, dpi=300, bbox_inches="tight") 
 
-    plt.show()
-
+    # Return the figure object directly to the caller
+    return fig
