@@ -1,0 +1,33 @@
+### === Configuration file for the main parallel parameter sweep ===
+# Drives parameter_sweep.py: reads generated samples, evaluates
+# selection_from_parameters on each, and stores WORKER-AGGREGATED results
+# (global master mode masks + per-sample scalars + per-worker convergence
+# curves) rather than the full per-sample power/mode arrays.
+
+# --- File information ---
+save_file_name = "sweep_results"                 # Output HDF5 file name (in ~/ResultsData/SearchResults/).
+samples_file_name = "saved_parameter_samples"    # Input samples HDF5 (from script_sample_generation.py).
+author_list = "Brian Sheridan; Zachary Nasipak"  # Author names.
+description = "Aggregated EMRI mode-selection parameter sweep."  # File description metadata.
+include_date_time = true                         # Include creation timestamp in metadata.
+verbose_bool = false                             # Per-sample progress prints (very noisy at 1e5+ samples).
+
+# --- Sections to sweep ---
+file_sections = []                               # Empty = sweep every section present in the samples file.
+                                                 # Otherwise a subset list, e.g. ["exploratory", "validation"].
+
+# --- Mode-selection settings ---
+threshold_list = [1e-5, 1e-4, 1e-3, 1e-2, 1e-1]  # Cumulative-power thresholds for mode selection.
+PSD_curve = "all"                                # Options: "flat", "LISA", or "all" (both).
+amplitudes_method = "custom"                     # Options: "custom" or "mode_selector".
+aggregate_bool = true                            # Aggregate +/- m modes (keep true).
+
+# --- Physics / trajectory settings ---
+target_Snr_dist = 1.0                            # Reference distance in Gpc for effective LISA SNR.
+T_duration_pad = 10.0                            # Padding duration (yr) so trajectory reaches merger.
+phi = 1.5707963267948966                         # Azimuthal viewing angle (default pi/2).
+xI0 = 1.0                                         # Initial cos(inclination); 1.0 for equatorial.
+
+# --- Output toggles ---
+save_running_curves = true                       # Store per-worker mode-count convergence curves.
+keep_shards = false                              # Keep per-worker shard files after merge (debug); false deletes them.

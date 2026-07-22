@@ -236,7 +236,344 @@ class FileSaver:
 
 # -----------------------------
 
-### Function to open HDF5 file of saved data from parameter sweep and display summary. 
+### In-memory incremental reducer for the parallel parameter sweep.
+# => This is the single source of aggregation truth. A worker builds one
+#    SweepAggregator, feeds it each sample's selection_from_parameters output via
+#    update(), and flushes ONE shard HDF5 file at the end of its chunk. No per-run
+#    groups and no per-sample file open (unlike FileSaver.save_run), so it scales
+#    to 1e5-1e6 samples. The parent later merges shards with AggregateSaver.merge_shards.
+#    Only the small aggregate products are kept; the heavy power/mode arrays are dropped.
+
+# Compact per-sample scalars retained for every sample (self-describing rows).
+SWEEP_SCALAR_KEYS = [
+    "a", "e0", "p0", "theta", "m1", "m2",
+    "T_inspiral_sec", "effective_LISA_SNR_value",
+]
+
+
+class SweepAggregator:
+    """
+    Accumulates one worker's chunk in memory, then writes a single shard file.
+
+    Parameters
+    ----------
+    section : str
+        Section name this chunk belongs to (e.g. "exploratory").
+    thresholds : array-like
+        Mode-selection thresholds (defines the leading mask axis).
+    psd_keys : list of str
+        PSD curve keys produced per sample, e.g. ["flat", "LISA"] or ["flat"].
+    save_running : bool
+        Whether to record the per-sample cumulative mode-count curve.
+    """
+
+    def __init__(self, section, thresholds, psd_keys, save_running=True, sweep_scalars=SWEEP_SCALAR_KEYS):
+        self.section = section
+        self.thresholds = np.asarray(thresholds)
+        self.nt = len(self.thresholds)
+        self.psd_keys = list(psd_keys)
+        self.save_running = save_running
+
+        self.union_mask = {k: None for k in self.psd_keys}  # (nt, num_modes) bool union
+        self.running = {k: [] for k in self.psd_keys}       # list of (nt,) cumulative counts
+        self.mode_numbers = {k: [] for k in self.psd_keys}  # list of (nt,) per-sample counts
+        self.scalars = {name: [] for name in sweep_scalars}
+        self.full_modes_ref = None
+        self.num_modes = None
+        self.n_ok = 0
+        self.n_fail = 0
+
+    def note_failure(self):
+        """Record a sample that failed to evaluate (skipped)."""
+        self.n_fail += 1
+
+    def update(self, results):
+        """Fold one selection_from_parameters() result dict into the aggregate."""
+        if self.full_modes_ref is None:
+            self.full_modes_ref = np.asarray(results["full_modes"])
+            self.num_modes = self.full_modes_ref.shape[0]
+            for k in self.psd_keys:
+                self.union_mask[k] = np.zeros((self.nt, self.num_modes), dtype=bool)
+
+        for k in self.psd_keys:
+            sel = np.asarray(results[f"selected_modes_{k}"], dtype=bool)
+            if sel.ndim == 1:  # single-threshold safety
+                sel = sel[None, :]
+            self.union_mask[k] |= sel  # union of selected modes across samples
+            self.mode_numbers[k].append(np.asarray(results[f"selected_mode_number_{k}"]))
+            if self.save_running:
+                self.running[k].append(self.union_mask[k].sum(axis=1).copy())
+
+        for name in ("a", "e0", "p0", "theta", "m1", "m2", "T_inspiral_sec"):
+            self.scalars[name].append(results.get(name, np.nan))
+        self.scalars["effective_LISA_SNR_value"].append(
+            results.get("effective_LISA_SNR_value", np.nan))
+        self.n_ok += 1
+
+    @property
+    def is_empty(self):
+        return self.n_ok == 0
+
+    def write_shard(self, path):
+        """Flush the accumulated chunk to a single shard HDF5 file.
+
+        Returns True if a shard was written, False if the chunk had no successful
+        samples (nothing to write).
+        """
+        if self.is_empty:
+            return False
+        with h5py.File(path, "w") as f:
+            f.attrs["section"] = self.section
+            f.attrs["n_ok"] = int(self.n_ok)
+            f.attrs["n_fail"] = int(self.n_fail)
+            f.attrs["psd_keys"] = list(self.psd_keys)
+            f.attrs["save_running"] = bool(self.save_running)
+
+            f.create_dataset("thresholds", data=self.thresholds)
+            f.create_dataset("full_modes_reference", data=self.full_modes_ref,
+                             compression="gzip", chunks=True)
+
+            for k in self.psd_keys:
+                f.create_dataset(f"union_mask_{k}", data=self.union_mask[k],
+                                 compression="gzip", chunks=True)
+                if self.save_running and self.running[k]:
+                    f.create_dataset(f"running_counts_{k}",
+                                     data=np.asarray(self.running[k]).T,  # (nt, n_chunk)
+                                     compression="gzip", chunks=True)
+
+            ps = f.create_group("per_sample")
+            for name, vals in self.scalars.items():
+                ps.create_dataset(name, data=np.asarray(vals),
+                                  compression="gzip", chunks=True)
+            for k in self.psd_keys:
+                ps.create_dataset(f"selected_mode_number_{k}",
+                                  data=np.asarray(self.mode_numbers[k]),
+                                  compression="gzip", chunks=True)
+        return True
+
+
+# -----------------------------
+
+### Class to write WORKER-AGGREGATED results from the parallel parameter sweep.
+# => Unlike FileSaver (one group per run, serial single-writer), this stores the
+#    reduced products of an entire sweep: a global union mode-mask per PSD curve
+#    (union of selected modes across all samples), compact per-sample scalar
+#    datasets, and per-worker convergence curves. It is written ONCE by the parent
+#    process after the multiprocessing pool has combined all worker outputs, so it
+#    is NOT concurrency-safe by itself and is not meant to be (see parameter_sweep.py).
+class AggregateSaver:
+    """
+    Writer for the aggregated output of a parallel parameter sweep.
+
+    Layout of the produced HDF5 file:
+        /                       attrs: author, created_at, description,
+                                       parameter_labels, PSD_curves, num_workers, ...
+        /full_modes_reference   (num_modes, 4) reference [l, m, k, n] layout.
+        /thresholds             (num_thresholds,) threshold values.
+        /<section>/             one group per swept section (e.g. exploratory).
+            n_samples           attribute: number of samples successfully evaluated.
+            union_mask_flat     (num_thresholds, num_modes) bool union over all samples.
+            union_mask_LISA     (num_thresholds, num_modes) bool union over all samples.
+            worker_offsets      (num_workers + 1,) start index of each worker block
+                                within the concatenated per-sample / running arrays.
+            running_counts_flat (num_thresholds, n_samples) per-worker cumulative
+            running_counts_LISA (num_thresholds, n_samples) mode-count curves,
+                                concatenated worker-by-worker (reset at each offset).
+            per_sample/         compact per-sample datasets (row order = worker order):
+                a, e0, p0, theta, m1, m2, T_inspiral_sec, effective_LISA_SNR_value
+                selected_mode_number_flat (n_samples, num_thresholds)
+                selected_mode_number_LISA (n_samples, num_thresholds)
+    """
+
+    def __init__(self, file_path):
+        self.file_path = os.path.abspath(file_path)
+        dir_name = os.path.dirname(self.file_path)
+        if dir_name and not os.path.exists(dir_name):
+            os.makedirs(dir_name, exist_ok=True)
+
+    def initialise_file(self, author, description, thresholds,
+                        psd_curves, parameter_labels,
+                        full_modes_reference, extra_attrs=None):
+        """Create the file and write global metadata and reference datasets."""
+        with h5py.File(self.file_path, "w") as f:
+            f.attrs["author"] = author
+            f.attrs["created_at"] = datetime.datetime.now().isoformat()
+            f.attrs["description"] = description
+            f.attrs["parameter_labels"] = list(parameter_labels)
+            f.attrs["PSD_curves"] = list(psd_curves)
+            if extra_attrs:
+                for key, val in extra_attrs.items():
+                    f.attrs[key] = val
+
+            f.create_dataset("thresholds", data=np.asarray(thresholds))
+            f.create_dataset(
+                "full_modes_reference",
+                data=np.asarray(full_modes_reference),
+                compression="gzip", chunks=True,
+            )
+
+    def save_section(self, section_name, n_samples, scalars, mode_numbers,
+                     union_masks, running_counts=None, worker_offsets=None):
+        """
+        Write one section's aggregated results.
+
+        Parameters
+        ----------
+        section_name : str
+            Section group name (e.g. "exploratory").
+        n_samples : int
+            Number of samples successfully evaluated in this section.
+        scalars : dict[str, np.ndarray]
+            Per-sample scalar arrays (a, e0, p0, theta, m1, m2, T_inspiral_sec,
+            effective_LISA_SNR_value), each of length n_samples.
+        mode_numbers : dict[str, np.ndarray]
+            Per-sample selected-mode counts, keyed e.g. "flat"/"LISA", each of
+            shape (n_samples, num_thresholds).
+        union_masks : dict[str, np.ndarray]
+            Global union masks keyed "flat"/"LISA", each (num_thresholds, num_modes) bool.
+        running_counts : dict[str, np.ndarray], optional
+            Concatenated per-worker convergence curves keyed "flat"/"LISA",
+            each (num_thresholds, n_samples). Omitted if not requested.
+        worker_offsets : array-like, optional
+            Start indices of each worker block within the concatenated arrays,
+            length num_workers + 1 (last entry == n_samples).
+        """
+        with h5py.File(self.file_path, "a") as f:
+            g = f.create_group(section_name)
+            g.attrs["n_samples"] = int(n_samples)
+
+            for psd_key, mask in union_masks.items():
+                g.create_dataset(
+                    f"union_mask_{psd_key}", data=np.asarray(mask),
+                    compression="gzip", chunks=True,
+                )
+
+            if running_counts is not None:
+                for psd_key, curve in running_counts.items():
+                    g.create_dataset(
+                        f"running_counts_{psd_key}", data=np.asarray(curve),
+                        compression="gzip", chunks=True,
+                    )
+            if worker_offsets is not None:
+                g.create_dataset("worker_offsets", data=np.asarray(worker_offsets))
+
+            ps = g.create_group("per_sample")
+            for key, arr in scalars.items():
+                ps.create_dataset(key, data=np.asarray(arr),
+                                  compression="gzip", chunks=True)
+            for psd_key, arr in mode_numbers.items():
+                ps.create_dataset(f"selected_mode_number_{psd_key}",
+                                  data=np.asarray(arr),
+                                  compression="gzip", chunks=True)
+
+    def merge_shards(self, shard_paths, author, description,
+                     parameter_labels, extra_attrs=None):
+        """
+        Merge per-worker SweepAggregator shard files into the final output file.
+
+        Reduction per section: OR the union masks (order-independent),
+        concatenate the per-sample scalar/count arrays, and concatenate the
+        per-worker running curves (with worker_offsets marking each block).
+
+        Parameters
+        ----------
+        shard_paths : list of str
+            Paths to shard HDF5 files written by SweepAggregator.write_shard.
+            Shards may belong to different sections; they are grouped by their
+            'section' attribute.
+        author, description : str
+            Global metadata.
+        parameter_labels : list of str
+            Column labels of the source samples.
+        extra_attrs : dict, optional
+            Additional root attributes.
+
+        Returns
+        -------
+        summary : dict
+            {section_name: {"n_ok": int, "n_fail": int}} for each written section.
+        """
+        # Group shards by section, and pull the common reference metadata once.
+        by_section = {}
+        thresholds = psd_keys = full_modes = None
+        save_running = None
+        for path in shard_paths:
+            with h5py.File(path, "r") as f:
+                sec = f.attrs["section"]
+                if isinstance(sec, bytes):
+                    sec = sec.decode()
+                by_section.setdefault(sec, []).append(path)
+                if thresholds is None:
+                    thresholds = f["thresholds"][:]
+                    psd_keys = [k.decode() if isinstance(k, bytes) else k
+                                for k in f.attrs["psd_keys"]]
+                    full_modes = f["full_modes_reference"][:]
+                    save_running = bool(f.attrs["save_running"])
+
+        if full_modes is None:
+            return {}
+
+        self.initialise_file(
+            author=author, description=description, thresholds=thresholds,
+            psd_curves=psd_keys, parameter_labels=parameter_labels,
+            full_modes_reference=full_modes, extra_attrs=extra_attrs,
+        )
+
+        num_modes = full_modes.shape[0]
+        nt = len(thresholds)
+        summary = {}
+
+        for sec, paths in by_section.items():
+            union_masks = {k: np.zeros((nt, num_modes), dtype=bool) for k in psd_keys}
+            scalar_acc = None
+            mode_acc = {k: [] for k in psd_keys}
+            run_acc = {k: [] for k in psd_keys} if save_running else None
+            offsets = [0]
+            n_tot = 0
+            n_fail = 0
+
+            for path in paths:
+                with h5py.File(path, "r") as f:
+                    n_ok = int(f.attrs["n_ok"])
+                    n_fail += int(f.attrs["n_fail"])
+                    n_tot += n_ok
+
+                    for k in psd_keys:
+                        union_masks[k] |= f[f"union_mask_{k}"][:]
+                        mode_acc[k].append(f["per_sample"][f"selected_mode_number_{k}"][:])
+                        if save_running and f"running_counts_{k}" in f:
+                            run_acc[k].append(f[f"running_counts_{k}"][:])
+
+                    ps = f["per_sample"]
+                    cur = {n: ps[n][:] for n in ps.keys()
+                           if not n.startswith("selected_mode_number_")}
+                    if scalar_acc is None:
+                        scalar_acc = {n: [v] for n, v in cur.items()}
+                    else:
+                        for n, v in cur.items():
+                            scalar_acc[n].append(v)
+                    offsets.append(offsets[-1] + n_ok)
+
+            scalars_final = {n: np.concatenate(v) for n, v in scalar_acc.items()}
+            mode_final = {k: np.concatenate(v) for k, v in mode_acc.items() if v}
+            run_final = None
+            if save_running:
+                run_final = {k: np.concatenate(v, axis=1) for k, v in run_acc.items() if v}
+
+            self.save_section(
+                section_name=sec, n_samples=n_tot,
+                scalars=scalars_final, mode_numbers=mode_final,
+                union_masks=union_masks, running_counts=run_final,
+                worker_offsets=np.asarray(offsets),
+            )
+            summary[sec] = {"n_ok": n_tot, "n_fail": n_fail}
+
+        return summary
+
+
+# -----------------------------
+
+### Function to open HDF5 file of saved data from parameter sweep and display summary.
 def inspect_hdf5_database(file_path):
     print("=" * 70)
     print(f"=== HDF5 DATABASE SUMMARY REPORT: {file_path} ===")
