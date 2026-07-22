@@ -120,10 +120,16 @@ def get_p0_min_bounds(
     if trajectory_module is not None: 
         # Trajectory module boundary limit for possible p0. 
         xI0_arr = np.ones(len(a_vals))
-        p0_traj_vals = np.array([
-            trajectory_module.bounds_p0(e0_vals[i], xI0_arr[i], a_vals[i])[0]
-            for i in range(len(a_vals))
-        ])
+        try:
+            p0_traj_vals = np.array([
+                trajectory_module.bounds_p0(e0_vals[i], xI0_arr[i], a_vals[i])[0]
+                for i in range(len(a_vals))
+            ])
+        except Exception as e:
+            p0_traj_vals = np.array([
+                trajectory_module.func.bounds_p(e0_vals[i], xI0_arr[i], a_vals[i])[0]
+                for i in range(len(a_vals))
+            ])
         # Guaranteed to give trajectory by adding small value.  
         output_values = np.maximum(p0_interp_vals, p0_traj_vals + 0.01) 
     else: 

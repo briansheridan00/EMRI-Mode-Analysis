@@ -17,7 +17,7 @@ min_bounds = [0.0, 0.0, 0.1, 1.30, 5.0, 1.0]     # Minimum bounds of parameter r
 max_bounds = [0.998, 0.8, 10.0, 1.75, 7.0, 2.0]  # Maximum bounds of parameter ranges. 
 find_p0_base = true                              # Bool to find the p0 base values (from interpolant or constant value) to add the dp0 column to. 
 p0_base_value = "interpolant"                    # Options: "interpolant" or constant numeric value. 
-interpolation_file_name = "saved_interpolant"    # Assumes this is saved in "~/ResultsData/InterpolantResults/" as HDF5 file. 
+interpolation_file_name = "saved_interpolant_v3" # Assumes this is saved in "~/ResultsData/InterpolantResults/" as HDF5 file. 
 interpo_method = "cubic"                         # Interpolation method between points. Options. "cubic", "linear", "nearest".
 seed_number = 101                                # Seed number. Comment out if none desired. 
 
