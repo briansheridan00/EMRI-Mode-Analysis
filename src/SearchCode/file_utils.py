@@ -304,10 +304,8 @@ class SweepAggregator:
             if self.save_running:
                 self.running[k].append(self.union_mask[k].sum(axis=1).copy())
 
-        for name in ("a", "e0", "p0", "theta", "m1", "m2", "T_inspiral_sec"):
+        for name in SWEEP_SCALAR_KEYS:
             self.scalars[name].append(results.get(name, np.nan))
-        self.scalars["effective_LISA_SNR_value"].append(
-            results.get("effective_LISA_SNR_value", np.nan))
         self.n_ok += 1
 
     @property

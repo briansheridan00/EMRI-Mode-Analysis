@@ -17,9 +17,9 @@ file_sections = []                               # Empty = sweep every section p
                                                  # Otherwise a subset list, e.g. ["exploratory", "validation"].
 
 # --- Mode-selection settings ---
-threshold_list = [1e-5, 1e-4, 1e-3, 1e-2, 1e-1]  # Cumulative-power thresholds for mode selection.
+threshold_list = [1e-6, 1e-5, 1e-4, 1e-3, 1e-2, 5e-2, 1e-1]  # Cumulative-power thresholds for mode selection.
 PSD_curve = "all"                                # Options: "flat", "LISA", or "all" (both).
-amplitudes_method = "custom"                     # Options: "custom" or "mode_selector".
+amplitudes_gen_method = "custom"                 # Options: "custom" or "mode_selector_amps".
 aggregate_bool = true                            # Aggregate +/- m modes (keep true).
 
 # --- Physics / trajectory settings ---
@@ -30,4 +30,4 @@ xI0 = 1.0                                         # Initial cos(inclination); 1.
 
 # --- Output toggles ---
 save_running_curves = true                       # Store per-worker mode-count convergence curves.
-keep_shards = false                              # Keep per-worker shard files after merge (debug); false deletes them.
+keep_shards = true                              # Keep per-worker shard files after merge (debug); false deletes them.

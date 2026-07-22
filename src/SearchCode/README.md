@@ -79,4 +79,38 @@ Find a list here of the current files and a description of their operations:
             - The master mode masks array is saved. This is, for each PSD curve option, a single array of boolean mask values over the full modes which is constantly updated over parameter values analysed. Note this is only defined for the "exploratory" tag. 
             The running number of selected modes is saved. This is a multidimensional array over thresholds, for each PSD option, which itertively stores the number of modes in the master mode masks, as more samples are analysed. In this way we can see the convergence of the maximum mode numbers needed. 
     - The file reader function `inspect_hdf5_database()` takes as input a file path and opens the HDF5 file stored there. A summary of the contents is printed, with metrics of the mean of the parameters provided for intuition. 
+    - For the **parallel** sweep, `file_utils.py` additionally provides `SweepAggregator` and `AggregateSaver.merge_shards()`. `SweepAggregator` is an in-memory reducer: a worker feeds it every sample's `selection_from_parameters()` output via `update()`, which OR-s the selected-mode masks into a running union (`union_mask_flat`/`union_mask_LISA`) and appends only the compact per-sample scalars — the heavy power/mode arrays are dropped. At the end of a chunk the worker calls `write_shard()` to flush a single shard HDF5 file (one file open, no per-run groups), so it scales to millions of samples. `AggregateSaver.merge_shards()` then reads all shard files, OR-s their union masks together (order-independent), concatenates the per-sample arrays, and writes the final aggregated file. Note this path uses the term `union_mask_*` where the serial `FileSaver` uses `master_mask_*`.
+
+
+
+#### Parallel Parameter Sweep
+
+- `parameter_sweep.py`: The parallel driver for the full sweep. It reads the samples produced by `script_sample_generation.py`, applies `selection_from_parameters()` to every sample across a multiprocessing pool, and stores worker-aggregated results (global union masks, compact per-sample scalars, and per-worker convergence curves) rather than the full per-sample data.
+    - Each file section's samples are split into contiguous chunks, one per worker. Each worker drives its own `SweepAggregator` and flushes a shard file; the parent then merges the shards with `AggregateSaver.merge_shards()`. Master masks combine by union (OR), which is order-independent, so results are identical to a serial run.
+    - Configuration is read from `~/src/ConfigFiles/configuration.toml`: input/output file names, the sections to sweep (empty list = all), the threshold list, `PSD_curve` (`"flat"`, `"LISA"`, or `"all"`), `amplitudes_gen_method`, physics settings, and output toggles (`save_running_curves`, `keep_shards`).
+    - Run it as `python parameter_sweep.py [NCPUS]`, where the worker count resolves as: explicit argument > `SLURM_CPUS_PER_TASK` > 1 (serial fallback). Progress and a run log are written to `~/ResultsData/SearchResults/parameter_sweep_output_log.txt`.
+
+
+
+#### Running on the Cluster
+
+The full chain is: build the $p_0$ interpolant, generate parameter samples, then run the sweep.
+
+1. **Install `few`** on the cluster (pip install from a git clone into a conda environment). See the step-by-step recipe in `../Interpolant/README.md` under "Installing `few` on the cluster", including `few_files fetch` to pre-download data files on a login node.
+2. **Interpolant** (`../Interpolant/`): `sbatch run_interpolant_pipeline.sbatch` produces `saved_interpolant*.h5`.
+3. **Samples**: run `script_sample_generation.py` to produce `saved_parameter_samples.h5` in `ResultsData/SearchResults/` (this reads the interpolant named by its configuration).
+4. **Sweep**: submit the sweep with `run_parameter_sweep.sbatch`:
+
+```bash
+cd src/SearchCode
+mkdir -p logs && sbatch run_parameter_sweep.sbatch
+```
+
+The sbatch script runs on a single node and lets `parameter_sweep.py` pick up `SLURM_CPUS_PER_TASK` for the worker count. Key points, mirroring the interpolant job:
+
+- Threading libraries are pinned to one thread per process (`OMP_NUM_THREADS=1`, etc.) so all parallelism comes from the pool, not from within workers.
+- The conda environment is set via `CONDA_ENV` (default `few-kerr-amp-dev`); adapt the activation block to the cluster.
+- It `cd`s to `SLURM_SUBMIT_DIR`, so submit from `src/SearchCode/` and the relative `logs/` path resolves.
+- `--mem=0` requests all node memory because each worker builds its own FEW amplitude module (memory scales with `cpus-per-task`); lower it if sharing the node.
+- Adjust the `#SBATCH` resource directives (`cpus-per-task`, `time`, `mem`) to the target cluster and problem size.
 

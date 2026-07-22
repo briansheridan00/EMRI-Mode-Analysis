@@ -146,7 +146,7 @@ def process_chunk(args):
                 T_duration_pad=params["T_duration_pad"],
                 PSD_curve=psd_curve,
                 sensitivity_function=get_sensitivity,
-                amplitudes_method=params["amplitudes_method"],
+                amplitudes_gen_method=params["amplitudes_gen_method"],
                 aggregate_bool=params["aggregate_bool"],
                 include_refined_results=True,
                 target_Snr_dist=params["target_Snr_dist"],
@@ -215,7 +215,7 @@ if __name__ == "__main__":
     sweep_params = {
         "threshold_list": list(config["threshold_list"]),
         "PSD_curve": PSD_curve,
-        "amplitudes_method": config["amplitudes_method"],
+        "amplitudes_gen_method": config["amplitudes_gen_method"],
         "aggregate_bool": config["aggregate_bool"],
         "target_Snr_dist": config["target_Snr_dist"],
         "T_duration_pad": config["T_duration_pad"],
