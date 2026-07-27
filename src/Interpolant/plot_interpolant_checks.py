@@ -40,28 +40,29 @@ config_path = CONFIG_DIR / "configuration_interpolant.toml"
 RESULTS_DIR = PROJECT_ROOT / "ResultsData" / "InterpolantResults"
 RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 
-# Define log file output
-log_file_path = RESULTS_DIR / "plotting_output_log.txt"
-
 # =============================================================
 
 if __name__ == "__main__":
     start_time = time.perf_counter()
-
-    # Redirect all print outputs to file in the ResultsData directory
-    sys.stdout = DualLogger(log_file_path)
 
     # Load configuration safely
     with open(config_path, "rb") as file:
         config = tomllib.load(file)
 
     save_file_name = config["save_file_name"]
+
+    # Define log file output
+    log_file_path = RESULTS_DIR / f"plotting_output_log_{save_file_name}.txt"
+
+    # Redirect all print outputs to file in the ResultsData directory
+    sys.stdout = DualLogger(log_file_path)
+
     interpolant_method = config["interpolant_method"]
     contour_grids_shape = config["contour_grids_shape"]
 
     interpolant_file_path = RESULTS_DIR / f"{save_file_name}.h5"
     verification_file_path = RESULTS_DIR / f"{save_file_name}_verification.h5"
-    save_image_path = RESULTS_DIR / "interpolated_values_plot.png"
+    save_image_path = RESULTS_DIR / f"interpolated_values_plot_{save_file_name}.png"
 
     # --- Load the saved 4D interpolant data grid ---
     if not interpolant_file_path.exists():

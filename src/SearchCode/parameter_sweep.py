@@ -187,7 +187,13 @@ if __name__ == "__main__":
     else:
         NCPUS = int(os.environ.get("SLURM_CPUS_PER_TASK", 1))
 
-    log_file_path = RESULTS_DIR / "parameter_sweep_output_log.txt"
+    # --- Load configuration ---
+    with open(config_path, "rb") as file:
+        config = tomllib.load(file)
+
+    save_file_name = config["save_file_name"]
+
+    log_file_path = RESULTS_DIR / f"parameter_sweep_output_log_{save_file_name}.txt" 
     sys.stdout = DualLogger(log_file_path)
 
     import few
@@ -197,11 +203,6 @@ if __name__ == "__main__":
 
     from src.SearchCode.file_utils import AggregateSaver
 
-    # --- Load configuration ---
-    with open(config_path, "rb") as file:
-        config = tomllib.load(file)
-
-    save_file_name = config["save_file_name"]
     samples_file_name = config["samples_file_name"]
     save_file_path = RESULTS_DIR / f"{save_file_name}.h5"
     samples_file_path = SAMPLES_DIR / f"{samples_file_name}.h5"

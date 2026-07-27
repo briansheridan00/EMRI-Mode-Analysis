@@ -41,7 +41,14 @@ config_path = CONFIG_DIR / "configuration_parameter_generation.toml"
 RESULTS_DIR = PROJECT_ROOT / "ResultsData" / "SearchResults"
 RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 
-log_file_path = RESULTS_DIR / "parameter_sample_generation_output_log.txt"
+# Load configuration safely
+with open(config_path, "rb") as file:
+    config = tomllib.load(file)
+
+# Extract configuration contents
+save_file_name = config["save_file_name"]
+
+log_file_path = RESULTS_DIR / f"parameter_sample_generation_output_log_{save_file_name}.txt"
 sys.stdout = DualLogger(log_file_path)
 
 # Import Few and print information
@@ -61,14 +68,9 @@ from src.SearchCode.p0_manipulation import *
 from src.SearchCode.trajectory_analysis import * 
 from src.SearchCode.file_utils import * 
 
-# Load configuration safely
-with open(config_path, "rb") as file:
-    config = tomllib.load(file)
-
-# Extract configuration contents
-save_file_name = config["save_file_name"]
-save_image_name = config["save_image_name"]
+# Extract configuration contents 
 save_file_path = RESULTS_DIR / f"{save_file_name}.h5"
+save_image_name = config["save_image_name"]
 
 include_date_time = config["include_date_time"]
 author_list = config["author_list"] 
@@ -302,7 +304,7 @@ clean_image_basename = save_image_name[:-4] if save_image_name.endswith(".png") 
 print("\n=> Generating parameter grid plots for each section...")
 
 for sec_name, sec_samples in full_samples.items():
-    sec_image_path = RESULTS_DIR / f"{clean_image_basename}_{sec_name}.png"
+    sec_image_path = RESULTS_DIR / f"{clean_image_basename}_{sec_name}_{save_file_name}.png"
     
     # Unpack both returned handles (fig and axes)
     fig, axes = plot_parameter_grid(
