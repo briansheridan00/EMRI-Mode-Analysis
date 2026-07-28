@@ -2,7 +2,7 @@
 #SBATCH --job-name=emri-mode-sweep
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=32
+#SBATCH --cpus-per-task=170
 #SBATCH --mem-per-cpu=3500M
 #SBATCH --time=60:00:00
 #SBATCH --output=logs/sweep_%j.out
@@ -29,7 +29,7 @@
 
 set -euo pipefail
 
-CONDA_ENV="${CONDA_ENV:-few-kerr-amp-dev}"
+CONDA_ENV="${CONDA_ENV:-few-modes}"
 
 # Activate the few environment. Adapt this block to the cluster (e.g. module load
 # miniforge, or an apptainer exec wrapper as in few-amp-extended/slurm/).
