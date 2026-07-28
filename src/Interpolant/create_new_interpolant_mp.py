@@ -44,9 +44,6 @@ config_path = CONFIG_DIR / "configuration_interpolant.toml"
 RESULTS_DIR = PROJECT_ROOT / "ResultsData" / "InterpolantResults"
 RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 
-# Define log file output
-log_file_path = RESULTS_DIR / "generation_output_log.txt"
-
 # Only the imports required by the grid-generation workers live at module
 # level: under the 'spawn' start method every worker re-imports this module,
 # so heavy parent-only imports (matplotlib) are deferred to __main__.
@@ -123,6 +120,16 @@ if __name__ == "__main__":
     else:
         NCPUS = int(os.environ.get('SLURM_CPUS_PER_TASK', 1))
 
+    # Load configuration safely
+    with open(config_path, "rb") as file:
+        config = tomllib.load(file)
+
+    # Extract configuration contents
+    save_file_name = config["save_file_name"] 
+
+    # Define log file output
+    log_file_path = RESULTS_DIR / f"generation_output_log_{save_file_name}.txt"
+
     # Redirect all print outputs to file in the ResultsData directory
     sys.stdout = DualLogger(log_file_path)
 
@@ -131,13 +138,6 @@ if __name__ == "__main__":
     print(rf"Few version: {few.__version__}")
     print(rf"Few module location: {few.__file__}")
     print(rf"Number of worker processes: {NCPUS}")
-
-    # Load configuration safely
-    with open(config_path, "rb") as file:
-        config = tomllib.load(file)
-
-    # Extract configuration contents
-    save_file_name = config["save_file_name"]
 
     # Extract m1 configuration parameter properties
     m1_bounds = tuple(config["m1_bounds"])
