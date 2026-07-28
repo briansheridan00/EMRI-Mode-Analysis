@@ -264,19 +264,28 @@ class SweepAggregator:
     psd_keys : list of str
         PSD curve keys produced per sample, e.g. ["flat", "LISA"] or ["flat"].
     save_running : bool
-        Whether to record the per-sample cumulative mode-count curve.
+        Whether to record the per-worker cumulative mode-count curve (option 1).
+    save_masks : bool
+        Whether to store per-sample sparse selected-mode indices. These enable
+        the parent to replay a true global convergence curve at merge time and
+        are independently useful (option 2).
     """
 
-    def __init__(self, section, thresholds, psd_keys, save_running=True, sweep_scalars=SWEEP_SCALAR_KEYS):
+    def __init__(self, section, thresholds, psd_keys, save_running=True,
+                 save_masks=True, sweep_scalars=SWEEP_SCALAR_KEYS):
         self.section = section
         self.thresholds = np.asarray(thresholds)
         self.nt = len(self.thresholds)
         self.psd_keys = list(psd_keys)
         self.save_running = save_running
+        self.save_masks = save_masks
 
         self.union_mask = {k: None for k in self.psd_keys}  # (nt, num_modes) bool union
         self.running = {k: [] for k in self.psd_keys}       # list of (nt,) cumulative counts
         self.mode_numbers = {k: [] for k in self.psd_keys}  # list of (nt,) per-sample counts
+        # Per (sample, threshold) sparse index arrays, sample-major then threshold.
+        # Split boundaries are recoverable from mode_numbers (the per-threshold counts).
+        self.sel_indices = {k: [] for k in self.psd_keys}
         self.scalars = {name: [] for name in sweep_scalars}
         self.full_modes_ref = None
         self.num_modes = None
@@ -301,6 +310,10 @@ class SweepAggregator:
                 sel = sel[None, :]
             self.union_mask[k] |= sel  # union of selected modes across samples
             self.mode_numbers[k].append(np.asarray(results[f"selected_mode_number_{k}"]))
+            if self.save_masks:
+                # Sparse membership per threshold (sample-major, threshold-minor).
+                for t in range(self.nt):
+                    self.sel_indices[k].append(np.flatnonzero(sel[t]).astype(np.int32))
             if self.save_running:
                 self.running[k].append(self.union_mask[k].sum(axis=1).copy())
 
@@ -326,6 +339,7 @@ class SweepAggregator:
             f.attrs["n_fail"] = int(self.n_fail)
             f.attrs["psd_keys"] = list(self.psd_keys)
             f.attrs["save_running"] = bool(self.save_running)
+            f.attrs["save_masks"] = bool(self.save_masks)
 
             f.create_dataset("thresholds", data=self.thresholds)
             f.create_dataset("full_modes_reference", data=self.full_modes_ref,
@@ -347,6 +361,12 @@ class SweepAggregator:
                 ps.create_dataset(f"selected_mode_number_{k}",
                                   data=np.asarray(self.mode_numbers[k]),
                                   compression="gzip", chunks=True)
+                if self.save_masks:
+                    # Flat CSR-style index buffer; split with selected_mode_number.
+                    flat = (np.concatenate(self.sel_indices[k]) if self.sel_indices[k]
+                            else np.empty(0, dtype=np.int32))
+                    ps.create_dataset(f"selected_mode_indices_{k}", data=flat,
+                                      compression="gzip", chunks=True)
         return True
 
 
@@ -374,13 +394,22 @@ class AggregateSaver:
             union_mask_LISA     (num_thresholds, num_modes) bool union over all samples.
             worker_offsets      (num_workers + 1,) start index of each worker block
                                 within the concatenated per-sample / running arrays.
-            running_counts_flat (num_thresholds, n_samples) per-worker cumulative
-            running_counts_LISA (num_thresholds, n_samples) mode-count curves,
-                                concatenated worker-by-worker (reset at each offset).
+            running_counts_per_worker_flat/LISA
+                                (num_thresholds, n_samples) per-worker cumulative
+                                mode-count curves, concatenated worker-by-worker.
+                                These RESET at each worker_offsets boundary -- slice
+                                by worker_offsets to read each worker's own curve;
+                                do not read the whole array as one global curve.
+            running_counts_global_flat/LISA
+                                (num_thresholds, n_samples) true global convergence
+                                curve, monotone non-decreasing, from replaying the
+                                per-sample masks in merge (i.e. sample) order.
             per_sample/         compact per-sample datasets (row order = worker order):
                 a, e0, p0, theta, m1, m2, T_inspiral_sec, effective_LISA_SNR_value
-                selected_mode_number_flat (n_samples, num_thresholds)
-                selected_mode_number_LISA (n_samples, num_thresholds)
+                selected_mode_number_flat/LISA   (n_samples, num_thresholds) counts.
+                selected_mode_indices_flat/LISA  (nnz,) flat CSR index buffer of
+                                selected mode indices; split with selected_mode_number
+                                flattened sample-major then threshold (option 2).
     """
 
     def __init__(self, file_path):
@@ -411,7 +440,8 @@ class AggregateSaver:
             )
 
     def save_section(self, section_name, n_samples, scalars, mode_numbers,
-                     union_masks, running_counts=None, worker_offsets=None):
+                     union_masks, running_per_worker=None, running_global=None,
+                     sample_mask_indices=None, worker_offsets=None):
         """
         Write one section's aggregated results.
 
@@ -429,9 +459,15 @@ class AggregateSaver:
             shape (n_samples, num_thresholds).
         union_masks : dict[str, np.ndarray]
             Global union masks keyed "flat"/"LISA", each (num_thresholds, num_modes) bool.
-        running_counts : dict[str, np.ndarray], optional
-            Concatenated per-worker convergence curves keyed "flat"/"LISA",
-            each (num_thresholds, n_samples). Omitted if not requested.
+        running_per_worker : dict[str, np.ndarray], optional
+            Per-worker convergence curves keyed "flat"/"LISA", each
+            (num_thresholds, n_samples), concatenated worker-by-worker (reset at
+            each worker_offsets boundary). Option 1.
+        running_global : dict[str, np.ndarray], optional
+            True global convergence curves keyed "flat"/"LISA", each
+            (num_thresholds, n_samples), monotone non-decreasing. Option 2.
+        sample_mask_indices : dict[str, np.ndarray], optional
+            Flat CSR index buffers keyed "flat"/"LISA"; split with mode_numbers.
         worker_offsets : array-like, optional
             Start indices of each worker block within the concatenated arrays,
             length num_workers + 1 (last entry == n_samples).
@@ -446,10 +482,16 @@ class AggregateSaver:
                     compression="gzip", chunks=True,
                 )
 
-            if running_counts is not None:
-                for psd_key, curve in running_counts.items():
+            if running_per_worker is not None:
+                for psd_key, curve in running_per_worker.items():
                     g.create_dataset(
-                        f"running_counts_{psd_key}", data=np.asarray(curve),
+                        f"running_counts_per_worker_{psd_key}", data=np.asarray(curve),
+                        compression="gzip", chunks=True,
+                    )
+            if running_global is not None:
+                for psd_key, curve in running_global.items():
+                    g.create_dataset(
+                        f"running_counts_global_{psd_key}", data=np.asarray(curve),
                         compression="gzip", chunks=True,
                     )
             if worker_offsets is not None:
@@ -463,6 +505,11 @@ class AggregateSaver:
                 ps.create_dataset(f"selected_mode_number_{psd_key}",
                                   data=np.asarray(arr),
                                   compression="gzip", chunks=True)
+            if sample_mask_indices is not None:
+                for psd_key, arr in sample_mask_indices.items():
+                    ps.create_dataset(f"selected_mode_indices_{psd_key}",
+                                      data=np.asarray(arr),
+                                      compression="gzip", chunks=True)
 
     def merge_shards(self, shard_paths, author, description,
                      parameter_labels, extra_attrs=None):
@@ -494,7 +541,7 @@ class AggregateSaver:
         # Group shards by section, and pull the common reference metadata once.
         by_section = {}
         thresholds = psd_keys = full_modes = None
-        save_running = None
+        save_running = save_masks = None
         for path in shard_paths:
             with h5py.File(path, "r") as f:
                 sec = f.attrs["section"]
@@ -507,6 +554,7 @@ class AggregateSaver:
                                 for k in f.attrs["psd_keys"]]
                     full_modes = f["full_modes_reference"][:]
                     save_running = bool(f.attrs["save_running"])
+                    save_masks = bool(f.attrs.get("save_masks", False))
 
         if full_modes is None:
             return {}
@@ -521,11 +569,24 @@ class AggregateSaver:
         nt = len(thresholds)
         summary = {}
 
+        # Per-sample scalar datasets are anything under per_sample/ that is not a
+        # selected_mode_* array (those are handled explicitly).
+        def _is_scalar(name):
+            return not (name.startswith("selected_mode_number_")
+                        or name.startswith("selected_mode_indices_"))
+
         for sec, paths in by_section.items():
             union_masks = {k: np.zeros((nt, num_modes), dtype=bool) for k in psd_keys}
             scalar_acc = None
             mode_acc = {k: [] for k in psd_keys}
             run_acc = {k: [] for k in psd_keys} if save_running else None
+            sel_acc = {k: [] for k in psd_keys} if save_masks else None
+            # Global replay state (option 2): a running union rebuilt in sample order.
+            g_union = ({k: np.zeros((nt, num_modes), dtype=bool) for k in psd_keys}
+                       if save_masks else None)
+            g_count = ({k: np.zeros(nt, dtype=np.int64) for k in psd_keys}
+                       if save_masks else None)
+            g_curve = {k: [] for k in psd_keys} if save_masks else None
             offsets = [0]
             n_tot = 0
             n_fail = 0
@@ -535,16 +596,34 @@ class AggregateSaver:
                     n_ok = int(f.attrs["n_ok"])
                     n_fail += int(f.attrs["n_fail"])
                     n_tot += n_ok
+                    ps = f["per_sample"]
 
                     for k in psd_keys:
                         union_masks[k] |= f[f"union_mask_{k}"][:]
-                        mode_acc[k].append(f["per_sample"][f"selected_mode_number_{k}"][:])
+                        counts_k = ps[f"selected_mode_number_{k}"][:]  # (n_ok, nt)
+                        mode_acc[k].append(counts_k)
                         if save_running and f"running_counts_{k}" in f:
                             run_acc[k].append(f[f"running_counts_{k}"][:])
 
-                    ps = f["per_sample"]
-                    cur = {n: ps[n][:] for n in ps.keys()
-                           if not n.startswith("selected_mode_number_")}
+                        if save_masks:
+                            idx_k = ps[f"selected_mode_indices_{k}"][:]
+                            sel_acc[k].append(idx_k)
+                            # Replay this shard's samples in order into the global union.
+                            um, cnt = g_union[k], g_count[k]
+                            ptr = 0
+                            for i in range(counts_k.shape[0]):
+                                for t in range(nt):
+                                    c = int(counts_k[i, t])
+                                    if c:
+                                        idx = idx_k[ptr:ptr + c]
+                                        newly = idx[~um[t, idx]]
+                                        if newly.size:
+                                            um[t, newly] = True
+                                            cnt[t] += newly.size
+                                        ptr += c
+                                g_curve[k].append(cnt.copy())
+
+                    cur = {n: ps[n][:] for n in ps.keys() if _is_scalar(n)}
                     if scalar_acc is None:
                         scalar_acc = {n: [v] for n, v in cur.items()}
                     else:
@@ -554,14 +633,19 @@ class AggregateSaver:
 
             scalars_final = {n: np.concatenate(v) for n, v in scalar_acc.items()}
             mode_final = {k: np.concatenate(v) for k, v in mode_acc.items() if v}
-            run_final = None
+            run_pw_final = None
             if save_running:
-                run_final = {k: np.concatenate(v, axis=1) for k, v in run_acc.items() if v}
+                run_pw_final = {k: np.concatenate(v, axis=1) for k, v in run_acc.items() if v}
+            run_global_final = sel_final = None
+            if save_masks:
+                run_global_final = {k: np.asarray(g_curve[k]).T for k in psd_keys if g_curve[k]}
+                sel_final = {k: np.concatenate(v) for k, v in sel_acc.items() if v}
 
             self.save_section(
                 section_name=sec, n_samples=n_tot,
                 scalars=scalars_final, mode_numbers=mode_final,
-                union_masks=union_masks, running_counts=run_final,
+                union_masks=union_masks, running_per_worker=run_pw_final,
+                running_global=run_global_final, sample_mask_indices=sel_final,
                 worker_offsets=np.asarray(offsets),
             )
             summary[sec] = {"n_ok": n_tot, "n_fail": n_fail}
