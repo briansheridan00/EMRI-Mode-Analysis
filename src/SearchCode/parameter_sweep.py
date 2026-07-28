@@ -128,12 +128,13 @@ def process_chunk(args):
     no successful samples), and the success/failure counts. No aggregate data is
     shipped through the pipe -- it lives in the shard file on disk.
     """
-    section, chunk, col_idx, params, save_running, shard_path = args
+    section, chunk, col_idx, params, save_running, save_masks, shard_path = args
 
     psd_curve = params["PSD_curve"]
     psd_keys = ["flat", "LISA"] if psd_curve == "all" else [psd_curve]
 
-    agg = SweepAggregator(section, params["threshold_list"], psd_keys, save_running)
+    agg = SweepAggregator(section, params["threshold_list"], psd_keys,
+                          save_running, save_masks)
 
     for row in chunk:
         try:
@@ -211,6 +212,7 @@ if __name__ == "__main__":
     requested_sections = config["file_sections"]
     PSD_curve = config["PSD_curve"]
     save_running_curves = config["save_running_curves"]
+    save_sample_masks = config.get("save_sample_masks", True)
     keep_shards = config.get("keep_shards", False)
 
     sweep_params = {
@@ -258,7 +260,7 @@ if __name__ == "__main__":
         for ci, (lo, hi) in enumerate(_split_indices(n, NCPUS)):
             shard_path = str(shard_dir / f"shard_{sec}_{ci:05d}.h5")
             tasks.append((sec, samples[lo:hi], col_idx, sweep_params,
-                          save_running_curves, shard_path))
+                          save_running_curves, save_sample_masks, shard_path))
     print(f"Total chunks across all sections: {len(tasks)}")
 
     # --- Run the pool (or serial fallback) ---
