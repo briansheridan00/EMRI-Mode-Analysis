@@ -655,8 +655,53 @@ class AggregateSaver:
 
 # -----------------------------
 
+# Function to open HDF5 file and print metadata and structure 
+# => Works for all types of HDF5 files 
+#   => (i.e. especially parameter samples file, and sweep results file from SweepAggregate and AggregateSaver classes). 
+def analyse_hdf5_file(filepath):
+    """Recursively prints the metadata, structure, and contents of an HDF5 file."""
+
+    def _print_structure(name, obj, indent=0):
+        spacing = "  " * indent
+
+        if isinstance(obj, h5py.Group):
+            print(f"{spacing}• Group: {name}")
+            # Recursively step into group items
+            for key, item in obj.items():
+                _print_structure(key, item, indent + 1)
+
+        elif isinstance(obj, h5py.Dataset):
+            # Scalar dataset (shape is () or size is 1)
+            if obj.shape == () or obj.size == 1:
+                val = obj[()]
+                if isinstance(val, bytes):
+                    val = val.decode("utf-8")
+                print(
+                    f"{spacing}* Dataset: {name} = {val} (Scalar, type: {obj.dtype})"
+                )
+            else:
+                print(
+                    f"{spacing}* Dataset: {name} | Shape: {obj.shape} | Type: {obj.dtype}"
+                )
+
+    print("=== Complete Automated HDF5 Deep Analysis ===")
+    with h5py.File(filepath, "r") as f:
+        print("[Global File Metadata]")
+        if f.attrs:
+            for attr_name, attr_val in f.attrs.items():
+                print(f"  • {attr_name}: {attr_val}")
+        else:
+            print("  (No global attributes found)")
+
+        print("\n[File Hierarchy and Data]")
+        for key, item in f.items():
+            _print_structure(key, item, indent=1)
+
+
+
 ### Function to open HDF5 file of saved data from parameter sweep and display summary.
-def inspect_hdf5_database(file_path):
+# => NOTE: Strictly to be used only with FileSaver class with multi-stage iterative run storage. 
+def inspect_FileSaver_hdf5_file(file_path):
     print("=" * 70)
     print(f"=== HDF5 DATABASE SUMMARY REPORT: {file_path} ===")
     print("=" * 70)
@@ -726,4 +771,3 @@ def inspect_hdf5_database(file_path):
             else:
                 print("    - No numeric tracking arrays found.")
     print("=" * 70)
-

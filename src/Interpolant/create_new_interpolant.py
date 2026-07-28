@@ -43,8 +43,17 @@ config_path = CONFIG_DIR / "configuration_interpolant.toml"
 RESULTS_DIR = PROJECT_ROOT / "ResultsData" / "InterpolantResults"
 RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 
+# ============================================================= 
+
+# Load configuration safely
+with open(config_path, "rb") as file:
+    config = tomllib.load(file)
+
+# Extract configuration contents
+save_file_name = config["save_file_name"]
+
 # Define log file output 
-log_file_path = RESULTS_DIR / "generation_output_log.txt"
+log_file_path = RESULTS_DIR / f"generation_output_log_{save_file_name}.txt"
 # Redirect all print outputs to file in the ResultsData directory
 sys.stdout = DualLogger(log_file_path)
 
@@ -61,13 +70,6 @@ if str(PROJECT_ROOT.parent) not in sys.path:
 from src.imports_file import * 
 
 # =============================================================
-
-# Load configuration safely
-with open(config_path, "rb") as file:
-    config = tomllib.load(file)
-
-# Extract configuration contents
-save_file_name = config["save_file_name"]
 
 # Extract m1 configuration parameter properties 
 m1_bounds = tuple(config["m1_bounds"]) 
@@ -98,7 +100,7 @@ interpolant_method = config["interpolant_method"]
 
 # Build output destinations within ResultsData/InterpolantResults
 save_file_path = RESULTS_DIR / f"{save_file_name}.h5"
-save_image_path = RESULTS_DIR / "interpolated_values_plot.png"
+save_image_path = RESULTS_DIR / f"interpolated_values_plot_{save_file_name}.png"
 contour_grids_shape = config["contour_grids_shape"]
 
 
