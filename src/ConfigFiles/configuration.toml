@@ -17,10 +17,9 @@ file_sections = []                               # Empty = sweep every section p
                                                  # Otherwise a subset list, e.g. ["exploratory", "validation"].
 
 # --- Mode-selection settings ---
-threshold_list = [1e-7, 1e-6, 1e-5, 1e-4, 1e-3, 1e-2, 5e-2, 1e-1]  # Cumulative-power thresholds for mode selection.
-snr2_cut_list =  [1e-7, 1e-6, 1e-5, 1e-4, 1e-3, 1e-2, 5e-2, 1e-1]  # SNR mode filtering fractional thresholds. 
-selection_modes = ["snr", "power", "both"]       # List of ways the mode selection will be performed for LISA weighted results. 
-PSD_curve = "all"                                # Options: "flat", "LISA", or "all" (both).
+threshold_list = [1e-7, 1e-6, 1e-5, 1e-4, 1e-3, 1e-2, 5e-1, 1e-1]  # Cumulative-power and SNR filter thresholds. 
+PSD_curve = "all"                                # Options: "flat", "LISA", "LISA_SNR" or "all". 
+min_l_tail = 12                                  # Toggle for minimum l-index to fit tail alpha decay.
 amplitudes_gen_method = "custom"                 # Options: "custom" or "mode_selector_amps".
 aggregate_bool = true                            # Aggregate +/- m modes (keep true).
 

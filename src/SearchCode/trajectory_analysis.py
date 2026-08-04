@@ -218,55 +218,30 @@ def parameters_to_powers(
 def mode_selector_th(
     powers,
     full_modes,
-    selection_mode="snr",    # Options: "snr", "power", "both"
-    power_thresholds=1e-5,   # Single float or array of epsilon values    
-    snr_thresholds=1e-6,     # Single float or array of eta values (e.g. [1e-6, 1e-5])
+    PSD_curve="flat",       # Options: "flat", "LISA", "LISA_SNR"
+    power_thresholds=1e-5,  # Single float or array of epsilon values
+    snr_thresholds=1e-6,    # Single float or array of eta values
     snr_distance_gpc=1.0,
     m2_mass=10.0,
-    min_snr_floor=0.0,       # Absolute hard floor for per-mode SNR
-    filter_strategy="detectability",  # Used only if mode="both": "detectability" or "waveform_accuracy"
+    min_snr_floor=0.0,      # Absolute hard floor for per-mode SNR
+    include_cum_power_with_SNR_filter=False,  # Toggle for dual power+SNR filtering in LISA_SNR
+    filter_strategy="detectability",  # Used if include_cum_power_with_SNR_filter=True: "detectability" or "waveform_accuracy"
 ):
-    """Select gravitational wave modes based on SNR filtering, cumulative power thresholding, or both.
+    """Select gravitational wave modes based on PSD_curve selection options:
 
-    Parameters
-    ----------
-    powers : array-like
-        1D array of unscaled mode powers from FEW generator.
-    full_modes : array-like
-        2D array of shape (N, 4) containing (l, m, n, k) mode indices.
-    selection_mode : str, optional
-        Filtering approach:
-        - "snr": Pure SNR filtering based on `snr_thresholds` (eta).
-        - "power": Pure cumulative power accumulation based on `power_thresholds` (epsilon).
-        - "both": Combined SNR and power filtering using `filter_strategy`.
-    snr_thresholds : float or array-like, optional
-        Fractional SNR limit eta. Cutoff per mode is total_SNR * sqrt(2 * eta).
-    power_thresholds : float or array-like, optional
-        Cumulative power fraction threshold epsilon.
-    snr_distance_gpc : float, optional
-        LISA source luminosity distance in Gpc.
-    m2_mass : float, optional
-        Secondary object mass in solar masses.
-    min_snr_floor : float, optional
-        Absolute minimum per-mode SNR cutoff floor.
-    filter_strategy : str, optional
-        Execution order when mode="both":
-        - "detectability": Filter modes by SNR cutoff first, then apply cumulative power threshold.
-        - "waveform_accuracy": Accumulate power against full signal first, then apply SNR cutoff.
-
-    Returns
-    -------
-    mask : ndarray (bool)
-        1D boolean mask if a single threshold was provided, or 2D array of shape (num_thresholds, N).
+    - "flat" or "LISA": Pure cumulative power accumulation using `power_thresholds` (epsilon).
+    - "LISA_SNR": Per-mode SNR filtering using `snr_thresholds` (eta).
+                   If include_cum_power_with_SNR_filter=True, applies both power and SNR filtering
+                   according to filter_strategy.
     """
     xp = np
     powers = xp.asarray(powers, dtype=float)
     full_modes = xp.asarray(full_modes)
 
-    valid_selection_modes = ("snr", "power", "both")
-    if selection_mode not in valid_selection_modes:
+    valid_psd_curves = ("flat", "LISA", "LISA_SNR")
+    if PSD_curve not in valid_psd_curves:
         raise ValueError(
-            f"mode must be one of {valid_selection_modes}, got '{selection_mode}'"
+            f"PSD_curve must be one of {valid_psd_curves}, got '{PSD_curve}'"
         )
 
     valid_strategies = ("detectability", "waveform_accuracy")
@@ -298,63 +273,29 @@ def mode_selector_th(
     if not xp.any(valid_mask):
         num_t = (
             len(snr_thresh_arr)
-            if selection_mode == "snr"
+            if PSD_curve == "LISA_SNR" and not include_cum_power_with_SNR_filter
             else len(power_thresh_arr)
         )
         empty_mask = xp.zeros((num_t, len(full_modes)), dtype=bool)
-        return (empty_mask.reshape(-1) if num_t == 1 else empty_mask)
+        return empty_mask.reshape(-1) if num_t == 1 else empty_mask
 
     valid_indices = xp.where(valid_mask)[0]
     p_valid = powers[valid_indices]
 
-    # Physical scaling factor for SNR calculation
-    SNR_CONVERSION_1GPC = GM_SUN / (1e9 * PARSEC * (SPEED_OF_LIGHT**2))
-    snr_valid = (
-        xp.sqrt(p_valid)
-        * m2_mass
-        * SNR_CONVERSION_1GPC
-        * (1.0 / snr_distance_gpc)
-    )
-
-    # Calculate total full SNR
+    # Calculate total full power
     total_power_full = xp.sum(p_valid)
     if total_power_full <= 0:
         num_t = (
             len(snr_thresh_arr)
-            if selection_mode == "snr"
+            if PSD_curve == "LISA_SNR" and not include_cum_power_with_SNR_filter
             else len(power_thresh_arr)
         )
         empty_mask = xp.zeros((num_t, len(full_modes)), dtype=bool)
-        return (empty_mask.reshape(-1) if num_t == 1 else empty_mask) 
+        return empty_mask.reshape(-1) if num_t == 1 else empty_mask
 
-    total_eff_snr = (
-        xp.sqrt(total_power_full)
-        * m2_mass
-        * SNR_CONVERSION_1GPC
-        * (1.0 / snr_distance_gpc)
-    )
 
-    # Map per-mode SNR back to original length
-    snr_full = xp.zeros_like(powers)
-    snr_full[valid_indices] = snr_valid
-
-    # Method 1: SNR filtering
-    if selection_mode == "snr":
-        masks = xp.zeros((len(snr_thresh_arr), len(full_modes)), dtype=bool)
-        for i, eta in enumerate(snr_thresh_arr):
-            cutoff = max(
-                total_eff_snr * xp.sqrt(2.0 * float(eta)), min_snr_floor
-            )
-            pass_idx = valid_indices[snr_valid >= cutoff]
-            masks[i, pass_idx] = True
-
-        output_mask = (
-            masks.reshape(-1) if len(snr_thresh_arr) == 1 else masks
-        )
-        return output_mask
-
-    # Method 2: Relative integrated power threhsolding 
-    elif selection_mode == "power":
+    # Option: Cumulative Power Thresholding ("flat" or "LISA")
+    if PSD_curve in ("flat", "LISA"):
         masks = xp.zeros((len(power_thresh_arr), len(full_modes)), dtype=bool)
 
         sort_idx = xp.argsort(p_valid)[::-1]
@@ -370,175 +311,212 @@ def mode_selector_th(
             keep_indices = original_sorted_indices[:n_keep]
             masks[i, keep_indices] = True
 
-        output_mask = (
-            masks.reshape(-1) if len(power_thresh_arr) == 1 else masks
-        )
-        return output_mask
+        return masks.reshape(-1) if len(power_thresh_arr) == 1 else masks
 
-
-    # Method 3: Combined SNR filtering and relative integrated power thresholding 
-    else:  # selection_mode == "both"
-        # We loop over power_thresholds (epsilon) using the scalar/first snr_threshold (eta)
-        eta = snr_thresh_arr[0]
-        dynamic_snr_cutoff = max(
-            total_eff_snr * xp.sqrt(2.0 * float(eta)), min_snr_floor
+    # Option: SNR-based selection ("LISA_SNR")
+    else:  # PSD_curve == "LISA_SNR"
+        SNR_CONVERSION_1GPC = GM_SUN / (1e9 * PARSEC * (SPEED_OF_LIGHT**2))
+        snr_valid = (
+            xp.sqrt(p_valid)
+            * m2_mass
+            * SNR_CONVERSION_1GPC
+            * (1.0 / snr_distance_gpc)
         )
 
-        masks = xp.zeros((len(power_thresh_arr), len(full_modes)), dtype=bool)
+        total_eff_snr = (
+            xp.sqrt(total_power_full)
+            * m2_mass
+            * SNR_CONVERSION_1GPC
+            * (1.0 / snr_distance_gpc)
+        )
 
-        if filter_strategy == "detectability":
-            snr_pass = snr_valid >= dynamic_snr_cutoff
-            if not xp.any(snr_pass):
-                output_mask = (
-                    masks.reshape(-1)
-                    if len(power_thresh_arr) == 1
-                    else masks
+        # Pure SNR filtering per-mode
+        if not include_cum_power_with_SNR_filter:
+            masks = xp.zeros((len(snr_thresh_arr), len(full_modes)), dtype=bool)
+            for i, eta in enumerate(snr_thresh_arr):
+                cutoff = max(
+                    total_eff_snr * xp.sqrt(2.0 * float(eta)), min_snr_floor
                 )
-                return output_mask
+                pass_idx = valid_indices[snr_valid >= cutoff]
+                masks[i, pass_idx] = True
 
-            p_filtered = p_valid[snr_pass]
-            indices_filtered = valid_indices[snr_pass]
+            return masks.reshape(-1) if len(snr_thresh_arr) == 1 else masks
 
-            sort_idx = xp.argsort(p_filtered)[::-1]
-            p_sorted = p_filtered[sort_idx]
-            original_sorted_indices = indices_filtered[sort_idx]
-
-            cum_power = xp.cumsum(p_sorted)
-            sub_total_power = cum_power[-1]
-
-            for i, eps in enumerate(power_thresh_arr):
-                target = sub_total_power * ((1.0 - eps) ** 2)
-                n_keep = xp.searchsorted(cum_power, target) + 1
-                n_keep = min(n_keep, len(p_sorted))
-
-                keep_indices = original_sorted_indices[:n_keep]
-                masks[i, keep_indices] = True
-
-        else:  # filter_strategy == "waveform_accuracy"
-            sort_idx = xp.argsort(p_valid)[::-1]
-            p_sorted = p_valid[sort_idx]
-            snr_sorted = snr_valid[sort_idx]
-            original_sorted_indices = valid_indices[sort_idx]
-
-            cum_power = xp.cumsum(p_sorted)
-            max_snr_keep = xp.searchsorted(
-                -snr_sorted, -dynamic_snr_cutoff, side="right"
+        # Combined SNR and cumulative power filtering
+        else:
+            eta = snr_thresh_arr[0]
+            dynamic_snr_cutoff = max(
+                total_eff_snr * xp.sqrt(2.0 * float(eta)), min_snr_floor
             )
+            masks = xp.zeros((len(power_thresh_arr), len(full_modes)), dtype=bool)
 
-            for i, eps in enumerate(power_thresh_arr):
-                target = total_power_full * ((1.0 - eps) ** 2)
-                n_keep = xp.searchsorted(cum_power, target) + 1
-                n_keep_final = min(n_keep, max_snr_keep, len(p_sorted))
+            if filter_strategy == "detectability":
+                snr_pass = snr_valid >= dynamic_snr_cutoff
+                if not xp.any(snr_pass):
+                    return (
+                        masks.reshape(-1)
+                        if len(power_thresh_arr) == 1
+                        else masks
+                    )
 
-                keep_indices = original_sorted_indices[:n_keep_final]
-                masks[i, keep_indices] = True
+                p_filtered = p_valid[snr_pass]
+                indices_filtered = valid_indices[snr_pass]
 
-        output_mask = (
-            masks.reshape(-1) if len(power_thresh_arr) == 1 else masks
-        )
-        return output_mask
+                sort_idx = xp.argsort(p_filtered)[::-1]
+                p_sorted = p_filtered[sort_idx]
+                original_sorted_indices = indices_filtered[sort_idx]
+
+                cum_power = xp.cumsum(p_sorted)
+                sub_total_power = cum_power[-1]
+
+                for i, eps in enumerate(power_thresh_arr):
+                    target = sub_total_power * ((1.0 - eps) ** 2)
+                    n_keep = xp.searchsorted(cum_power, target) + 1
+                    n_keep = min(n_keep, len(p_sorted))
+
+                    keep_indices = original_sorted_indices[:n_keep]
+                    masks[i, keep_indices] = True
+
+            else:  # filter_strategy == "waveform_accuracy"
+                sort_idx = xp.argsort(p_valid)[::-1]
+                p_sorted = p_valid[sort_idx]
+                snr_sorted = snr_valid[sort_idx]
+                original_sorted_indices = valid_indices[sort_idx]
+
+                cum_power = xp.cumsum(p_sorted)
+                max_snr_keep = xp.searchsorted(
+                    -snr_sorted, -dynamic_snr_cutoff, side="right"
+                )
+
+                for i, eps in enumerate(power_thresh_arr):
+                    target = total_power_full * ((1.0 - eps) ** 2)
+                    n_keep = xp.searchsorted(cum_power, target) + 1
+                    n_keep_final = min(n_keep, max_snr_keep, len(p_sorted))
+
+                    keep_indices = original_sorted_indices[:n_keep_final]
+                    masks[i, keep_indices] = True
+
+            return masks.reshape(-1) if len(power_thresh_arr) == 1 else masks
 
 
 ### Function to provide full output information as dictionary from input parameters. 
-def selection_from_parameters( 
-    a, e0, p0, theta, m1, m2,     # Array of: *[a, p0, e0, theta, m1, m2] 
-    trajectory_module,            # Inspiral trajectory generator
-    amplitude_generator,          # Amplitude module
-    harmonics_generator,          # Spherical harmonics module
-    threshold_list = [1e-6, 1e-5, 1e-4, 1e-3, 1e-2], # Threshold list
-    selection_mode = "both",      # Options: "snr", "power", or "both"
-    power_thresholds = None,      # If None, defaults to threshold_list
-    snr_thresholds = None,        # If None, defaults to threshold_list
-    min_l_tail = 12,              # Toggle for min l to fit tail alpha decay
-    phi = np.pi/2.0, xI0 = 1.0,   # Fixed parameters
-    T_duration_pad = 10.0,        # Padding duration
-    PSD_curve = "flat",           # Options: "flat", "LISA", or "all"     
-    sensitivity_function = None,  # LISA PSD spline/interpolant
-    amplitudes_gen_method = "custom", # Options are: "mode_selector_amps", or "custom". 
-    amplitudes_gen_mode_selector_module = None,  # Mode selector module if "amplitudes_gen_method" == "mode_selector_amps".
-    aggregate_bool = True,        # Combine positive/negative m modes
-    include_refined_results = True, 
-    target_Snr_dist = 1.0,        # Reference distance in Gpc
-    verbose = False,              
-): 
-    """ 
-    Execute FEW mode generation and mode selection with extended diagnostic tracking
+def selection_from_parameters(
+    a, e0, p0, theta, m1, m2,  # Array of: *[a, p0, e0, theta, m1, m2]
+    trajectory_module,         # Inspiral trajectory generator
+    amplitude_generator,       # Amplitude module
+    harmonics_generator,       # Spherical harmonics module
+    threshold_list=[1e-7, 1e-6, 1e-5, 1e-4, 1e-3, 1e-2],  # Threshold list
+    power_thresholds=None,     # If None, defaults to threshold_list
+    snr_thresholds=None,       # If None, defaults to threshold_list
+    min_l_tail=12,             # Toggle for min l to fit tail alpha decay
+    phi=np.pi / 2.0, xI0=1.0,  # Fixed parameters
+    T_duration_pad=10.0,       # Padding duration
+    PSD_curve="all",           # Options: "flat", "LISA", "LISA_SNR" or "all"
+    sensitivity_function=None, # LISA PSD spline/interpolant
+    amplitudes_gen_method="custom",  # Options are: "mode_selector_amps", or "custom".
+    amplitudes_gen_mode_selector_module=None,  # Mode selector module if "amplitudes_gen_method" == "mode_selector_amps".
+    aggregate_bool=True,       # Combine positive/negative m modes
+    include_refined_results=True,
+    include_cum_power_with_SNR_filter=False,  # Combined filtering toggle for LISA_SNR
+    filter_strategy="detectability",  # Strategy for combined filtering
+    target_Snr_dist=1.0,       # Reference distance in Gpc
+    verbose=False, 
+):
+    """Execute FEW mode generation and mode selection with extended diagnostic tracking
     of Integrated Power Fractions and SNR2 tail distributions.
     """
 
-    results_dictionary = dict() 
+    results_dictionary = dict()
 
     if verbose:
         labels = ["a", "e0", "p0", "theta", "m1", "m2"]
         values = [a, e0, p0, theta, m1, m2]
         header_row = "".join(f"{lbl:<15}" for lbl in labels)
-        value_row  = "".join(f"{val:<15.3f}" if isinstance(val, (int, float)) else f"{str(val):<15}" for val in values)
+        value_row = "".join(
+            f"{val:<15.3f}"
+            if isinstance(val, (int, float))
+            else f"{str(val):<15}"
+            for val in values
+        )
         print(
-            f"\n============================================================================"
-            f"\n=== Analysing parameter combination: === "
+            "\n============================================================================"
+            "\n=== Analysing parameter combination: === "
             f"\n{header_row}"
             f"\n{value_row}"
-            f"\n============================================================================"
-        )    
+            "\n============================================================================"
+        )
 
-    results_dictionary["a"] = a 
+    results_dictionary["a"] = a
     results_dictionary["e0"] = e0
     results_dictionary["p0"] = p0
-    results_dictionary["theta"] = theta  
-    results_dictionary["m1"] = m1 
-    results_dictionary["m2"] = m2 
-    results_dictionary["T_maximum_yr"] = T_duration_pad 
-    results_dictionary["thresholds"] = threshold_list 
-    results_dictionary["selection_mode"] = selection_mode
+    results_dictionary["theta"] = theta
+    results_dictionary["m1"] = m1
+    results_dictionary["m2"] = m2
+    results_dictionary["T_maximum_yr"] = T_duration_pad
+    results_dictionary["thresholds"] = threshold_list
 
     # Default threshold assignments if specific ones are not provided
     p_thresh = threshold_list if power_thresholds is None else power_thresholds
     s_thresh = threshold_list if snr_thresholds is None else snr_thresholds
 
-    psd_base_options = {"flat", "LISA"}
+    psd_base_options = {"flat", "LISA", "LISA_SNR"}
     accepted_PSD_curve_options = psd_base_options | {"all"}
-    if PSD_curve not in accepted_PSD_curve_options: 
-        raise ValueError(f"PSD_curve option not recognised. Choose from {accepted_PSD_curve_options}.")
+    if PSD_curve not in accepted_PSD_curve_options:
+        raise ValueError(
+            "PSD_curve option not recognised. Choose from"
+            f" {accepted_PSD_curve_options}."
+        )
 
-    if PSD_curve in ("LISA", "all") and sensitivity_function is None: 
+    if PSD_curve in ("LISA", "LISA_SNR", "all") and sensitivity_function is None:
         if verbose:
-            print("No sensitivity function detected. Importing default LISA curve data...")
+            print(
+                "No sensitivity function detected. Importing default LISA"
+                " curve data..."
+            )
         noise = np.genfromtxt(get_file_manager().get_file("LPA.txt"), names=True)
         f, PSD = (
             np.asarray(noise["f"], dtype=np.float64),
             np.asarray(noise["ASD"], dtype=np.float64) ** 2,
         )
-        sensitivity_function = CubicSplineInterpolant(f, PSD) 
+        sensitivity_function = CubicSplineInterpolant(f, PSD)
 
     # --- Mode Generation & Selection Execution ---
-    psds_to_process = ["flat", "LISA"] if PSD_curve == "all" else [PSD_curve]
+    psds_to_process = (
+        ["flat", "LISA", "LISA_SNR"] if PSD_curve == "all" else [PSD_curve]
+    )
 
     for psd_opt in psds_to_process:
-        powers_temp, modes_full_temp, inspiral_time_seconds_temp = parameters_to_powers(
-            a, e0, p0, theta, m1, m2, 
-            trajectory_module, amplitude_generator, harmonics_generator, 
-            phi, xI0, psd_opt, sensitivity_function, T_duration_pad, 
-            amplitudes_gen_method, amplitudes_gen_mode_selector_module, 
-            aggregate_bool, verbose, 
-        ) 
-
-        # Enforce selection_mode rule: Flat PSD can only run 'power' selection
-        actual_sel_mode = "power" if psd_opt == "flat" else selection_mode
+        ( powers_temp, modes_full_temp, inspiral_time_seconds_temp, ) = parameters_to_powers(
+            a, e0, p0, theta, m1, m2,
+            trajectory_module,
+            amplitude_generator,
+            harmonics_generator,
+            phi, xI0,
+            psd_opt,
+            sensitivity_function,
+            T_duration_pad,
+            amplitudes_gen_method,
+            amplitudes_gen_mode_selector_module,
+            aggregate_bool,
+            verbose,
+        )
 
         selected_modes_temp = mode_selector_th(
-            powers_temp, 
-            modes_full_temp, 
-            selection_mode=actual_sel_mode,
+            powers_temp,
+            modes_full_temp,
+            PSD_curve=psd_opt,
             power_thresholds=p_thresh,
             snr_thresholds=s_thresh,
             snr_distance_gpc=target_Snr_dist,
-            m2_mass=m2
-        ) 
+            m2_mass=m2,
+            include_cum_power_with_SNR_filter=include_cum_power_with_SNR_filter,
+            filter_strategy=filter_strategy,
+        )
 
         results_dictionary["full_modes"] = modes_full_temp
         results_dictionary["powers_" + psd_opt] = powers_temp
-        results_dictionary["selected_modes_" + psd_opt] = selected_modes_temp  
-        results_dictionary["T_inspiral_sec"] = inspiral_time_seconds_temp 
+        results_dictionary["selected_modes_" + psd_opt] = selected_modes_temp
+        results_dictionary["T_inspiral_sec"] = inspiral_time_seconds_temp
 
         if verbose:
             print(f"[+] Powers calculated and mode selection completed for {psd_opt} PSD.")
@@ -555,46 +533,47 @@ def selection_from_parameters(
             powers_arr = results_dictionary[power_key]
             full_modes = results_dictionary["full_modes"]
             unique_l = np.unique(full_modes[:, 0]).astype(int)
+
+            # Dynamically set max_l as the maximum l available in the modes array
             max_l = int(np.max(unique_l))
 
             # --- a) Integrated Power Fraction Calculations ---
             total_power = np.sum(powers_arr)
-            
-            # Integrated power aggregated over each l-index
-            power_l = np.array([np.sum(powers_arr[full_modes[:, 0] == l]) for l in unique_l])
-            power_frac_l = power_l / total_power if total_power > 0 else np.zeros_like(power_l)
-            
-            # Max power of an individual mode at max_l (l=18)
-            mask_max_l = (full_modes[:, 0] == max_l)
-            max_power_mode_at_max_l = np.max(powers_arr[mask_max_l]) if np.any(mask_max_l) else 0.0
-            max_power_frac_at_max_l = max_power_mode_at_max_l / total_power if total_power > 0 else 0.0
 
-            # Tail decay fit for Power Fraction (min_l_tail to max_l)
-            power_l_max_l = power_l[unique_l == max_l][0] if max_l in unique_l else 0.0
-            tail_mask_p = (unique_l >= min_l_tail) & (unique_l <= max_l) & (power_l > 0)
-            
+            # Integrated power aggregated over each l-index
+            power_l = np.array( [np.sum(powers_arr[full_modes[:, 0] == l]) for l in unique_l] )
+            power_frac_l = ( power_l / total_power if total_power > 0 else np.zeros_like(power_l) )
+
+            # Max power of an individual mode at max_l
+            mask_max_l = full_modes[:, 0] == max_l
+            max_power_mode_at_max_l = ( np.max(powers_arr[mask_max_l]) if np.any(mask_max_l) else 0.0 )
+            max_power_frac_at_max_l = ( max_power_mode_at_max_l / total_power if total_power > 0 else 0.0 )
+
+            # Fit exponential tail decay between min_l_tail and max_l
+            power_l_max_l = ( power_l[unique_l == max_l][0] if max_l in unique_l else 0.0 )
+            tail_mask_p = ( (unique_l >= min_l_tail) & (unique_l <= max_l) & (power_l > 0) )
+
             if np.sum(tail_mask_p) > 1:
-                slope_p, _ = np.polyfit(unique_l[tail_mask_p], np.log(power_l[tail_mask_p]), 1)
+                slope_p, _ = np.polyfit( unique_l[tail_mask_p], np.log(power_l[tail_mask_p]), 1 )
                 alpha_power = -slope_p
             else:
                 alpha_power = np.nan
 
-            # Power estimates for l=19 and l > max_l tail
+            # Estimates for l = max_l + 1 and l > max_l tail
             if not np.isnan(alpha_power) and alpha_power > 0:
-                power_est_l19 = power_l_max_l * np.exp(-alpha_power)
+                power_est_next_l = power_l_max_l * np.exp(-alpha_power)
                 r_p = np.exp(-alpha_power)
                 power_est_tail = power_l_max_l * (r_p / (1.0 - r_p))
             else:
-                power_est_l19 = 0.0
+                power_est_next_l = 0.0
                 power_est_tail = 0.0
 
-            power_frac_est_l19 = power_est_l19 / total_power if total_power > 0 else 0.0
-            power_frac_est_tail = power_est_tail / total_power if total_power > 0 else 0.0
-            
-            # Estimate missing missing power (sub-threshold dropped modes inside l<=max_l + l>max_l tail)
+            power_frac_est_next_l = ( power_est_next_l / total_power if total_power > 0 else 0.0 )
+            power_frac_est_tail = ( power_est_tail / total_power if total_power > 0 else 0.0 )
+
+            # Estimate missing power (sub-threshold dropped modes inside l<=max_l + l>max_l tail)
             sel_key = "selected_modes_" + str(psd_option)
             if sel_key in results_dictionary:
-                # Use first threshold mask for representative missing power evaluation
                 sel_mask = results_dictionary[sel_key]
                 first_mask = sel_mask[0] if sel_mask.ndim > 1 else sel_mask
                 dropped_calc_power = np.sum(powers_arr[~first_mask])
@@ -602,59 +581,50 @@ def selection_from_parameters(
                 dropped_calc_power = 0.0
 
             total_missing_power = dropped_calc_power + power_est_tail
-            total_missing_power_frac = total_missing_power / total_power if total_power > 0 else 0.0
+            total_missing_power_frac = ( total_missing_power / total_power if total_power > 0 else 0.0 )
             mismatch_from_power = 0.5 * total_missing_power_frac
 
             # Store Power Results in Dictionary
-            results_dictionary[f"power_frac_per_l_{psd_option}"] = power_frac_l
+            results_dictionary[f"power_frac_per_l_{psd_option}"] = ( power_frac_l )
             results_dictionary[f"power_alpha_decay_{psd_option}"] = alpha_power
-            results_dictionary[f"power_frac_max_at_max_l_{psd_option}"] = max_power_frac_at_max_l
-            results_dictionary[f"power_frac_est_l19_{psd_option}"] = power_frac_est_l19
-            results_dictionary[f"power_frac_est_tail_{psd_option}"] = power_frac_est_tail
-            results_dictionary[f"power_frac_missing_total_{psd_option}"] = total_missing_power_frac
-            results_dictionary[f"mismatch_est_from_power_{psd_option}"] = mismatch_from_power
+            results_dictionary[f"power_frac_max_at_max_l_{psd_option}"] = ( max_power_frac_at_max_l )
+            results_dictionary[f"power_frac_est_next_l_{psd_option}"] = ( power_frac_est_next_l )
+            results_dictionary[f"power_frac_est_tail_{psd_option}"] = ( power_frac_est_tail )
+            results_dictionary[f"power_frac_missing_total_{psd_option}"] = ( total_missing_power_frac )
+            results_dictionary[f"mismatch_est_from_power_{psd_option}"] = ( mismatch_from_power )
 
-            # --- b) SNR2 (Squared SNR) Calculations (LISA PSD Only) ---
-            if psd_option == "LISA":
-                snr_arr = (
-                    np.sqrt(powers_arr)
-                    * m2
-                    * SNR_CONVERSION_1GPC
-                    * (1.0 / target_Snr_dist)
-                )
+            # --- b) SNR2 (Squared SNR) Calculations (LISA and LISA_SNR PSDs) ---
+            if psd_option in ("LISA", "LISA_SNR"):
+                snr_arr = ( np.sqrt(powers_arr) * m2 * SNR_CONVERSION_1GPC * (1.0 / target_Snr_dist) )
                 snr2_arr = snr_arr**2
                 total_snr2 = np.sum(snr2_arr)
 
-                # Store effective LISA SNR
-                results_dictionary["effective_LISA_SNR_distance_Gpc"] = target_Snr_dist
-                results_dictionary["effective_LISA_SNR_value"] = np.sqrt(total_snr2)
+                results_dictionary[f"effective_{psd_option}_SNR_distance_Gpc"] = target_Snr_dist
+                results_dictionary[f"effective_{psd_option}_SNR_value"] = ( np.sqrt(total_snr2) )
 
                 # SNR2 aggregated over each l-index
-                snr2_l = np.array([np.sum(snr2_arr[full_modes[:, 0] == l]) for l in unique_l])
-                
-                # Max SNR2 of an individual mode at max_l
-                max_snr2_at_max_l = np.max(snr2_arr[mask_max_l]) if np.any(mask_max_l) else 0.0
+                snr2_l = np.array( [ np.sum(snr2_arr[full_modes[:, 0] == l]) for l in unique_l ] )
 
-                # Tail decay fit for SNR2
-                snr2_l_max_l = snr2_l[unique_l == max_l][0] if max_l in unique_l else 0.0
-                tail_mask_snr = (unique_l >= min_l_tail) & (unique_l <= max_l) & (snr2_l > 0)
+                max_snr2_at_max_l = ( np.max(snr2_arr[mask_max_l]) if np.any(mask_max_l) else 0.0 )
+
+                # Tail decay fit for SNR2 between min_l_tail and max_l
+                snr2_l_max_l = ( snr2_l[unique_l == max_l][0] if max_l in unique_l else 0.0 )
+                tail_mask_snr = ( (unique_l >= min_l_tail) & (unique_l <= max_l) & (snr2_l > 0) )
 
                 if np.sum(tail_mask_snr) > 1:
-                    slope_s, _ = np.polyfit(unique_l[tail_mask_snr], np.log(snr2_l[tail_mask_snr]), 1)
+                    slope_s, _ = np.polyfit( unique_l[tail_mask_snr], np.log(snr2_l[tail_mask_snr]), 1, )
                     alpha_snr2 = -slope_s
                 else:
                     alpha_snr2 = np.nan
 
-                # SNR2 estimates for l=19 and l > max_l tail
                 if not np.isnan(alpha_snr2) and alpha_snr2 > 0:
-                    snr2_est_l19 = snr2_l_max_l * np.exp(-alpha_snr2)
+                    snr2_est_next_l = snr2_l_max_l * np.exp(-alpha_snr2)
                     r_s = np.exp(-alpha_snr2)
                     snr2_est_tail = snr2_l_max_l * (r_s / (1.0 - r_s))
                 else:
-                    snr2_est_l19 = 0.0
+                    snr2_est_next_l = 0.0
                     snr2_est_tail = 0.0
 
-                # Calculate dropped SNR2 from calculated modes below threshold
                 if sel_key in results_dictionary:
                     sel_mask = results_dictionary[sel_key]
                     first_mask = sel_mask[0] if sel_mask.ndim > 1 else sel_mask
@@ -663,16 +633,16 @@ def selection_from_parameters(
                     dropped_calc_snr2 = 0.0
 
                 total_missing_snr2 = dropped_calc_snr2 + snr2_est_tail
-                mismatch_from_snr2 = 0.5 * (total_missing_snr2 / total_snr2) if total_snr2 > 0 else 0.0
+                mismatch_from_snr2 = ( 0.5 * (total_missing_snr2 / total_snr2) if total_snr2 > 0 else 0.0 )
 
                 # Store SNR2 Results in Dictionary
-                results_dictionary["snr2_per_l_LISA"] = snr2_l
-                results_dictionary["snr2_alpha_decay_LISA"] = alpha_snr2
-                results_dictionary["snr2_max_at_max_l_LISA"] = max_snr2_at_max_l
-                results_dictionary["snr2_est_l19_LISA"] = snr2_est_l19
-                results_dictionary["snr2_est_tail_LISA"] = snr2_est_tail
-                results_dictionary["snr2_missing_total_LISA"] = total_missing_snr2
-                results_dictionary["mismatch_est_from_snr2_LISA"] = mismatch_from_snr2
+                results_dictionary[f"snr2_per_l_{psd_option}"] = snr2_l
+                results_dictionary[f"snr2_alpha_decay_{psd_option}"] = ( alpha_snr2 )
+                results_dictionary[f"snr2_max_at_max_l_{psd_option}"] = ( max_snr2_at_max_l )
+                results_dictionary[f"snr2_est_next_l_{psd_option}"] = ( snr2_est_next_l )
+                results_dictionary[f"snr2_est_tail_{psd_option}"] = ( snr2_est_tail )
+                results_dictionary[f"snr2_missing_total_{psd_option}"] = ( total_missing_snr2 )
+                results_dictionary[f"mismatch_est_from_snr2_{psd_option}"] = ( mismatch_from_snr2 )
 
             # Cardinality tracker per threshold
             if sel_key in results_dictionary:
@@ -681,12 +651,12 @@ def selection_from_parameters(
                     retained_arr = np.array([np.sum(sel_mask)])
                 else:
                     retained_arr = np.array([np.sum(m) for m in sel_mask])
-                results_dictionary["selected_mode_number_" + str(psd_option)] = retained_arr
+                results_dictionary["selected_mode_number_" + str(psd_option)] = (retained_arr )
 
                 if verbose:
                     print(f"\n=> Retained modes count for {psd_option} PSD:")
                     for idx, num_retained in enumerate(retained_arr):
-                        th_val = p_thresh[idx] if len(p_thresh) > idx else p_thresh[0]
-                        print(f"   -> Threshold {th_val}: {num_retained} retained modes.")
+                        th_val = ( p_thresh[idx] if len(p_thresh) > idx else p_thresh[0] )
+                        print(f"   -> Threshold {th_val}: {num_retained} retained modes." )
 
-    return results_dictionary 
+    return results_dictionary

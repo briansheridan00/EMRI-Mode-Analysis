@@ -131,10 +131,15 @@ def process_chunk(args):
     section, chunk, col_idx, params, save_running, save_masks, shard_path = args
 
     psd_curve = params["PSD_curve"]
-    psd_keys = ["flat", "LISA"] if psd_curve == "all" else [psd_curve]
+    psd_keys = ["flat", "LISA", "LISA_SNR"] if psd_curve == "all" else [psd_curve]
 
-    agg = SweepAggregator(section, params["threshold_list"], psd_keys,
-                          save_running, save_masks)
+    agg = SweepAggregator(
+        section, 
+        params["threshold_list"], 
+        psd_keys,
+        save_running, 
+        save_masks
+        ) 
 
     for row in chunk:
         try:
@@ -143,6 +148,8 @@ def process_chunk(args):
                 a, e0, p0, theta, m1, m2,
                 _traj, _amp, _ylm,
                 threshold_list=params["threshold_list"],
+                power_thresholds=None, snr_thresholds=None, 
+                min_l_tail=params["min_l_tail"], 
                 phi=params["phi"], xI0=params["xI0"],
                 T_duration_pad=params["T_duration_pad"],
                 PSD_curve=psd_curve,
@@ -150,6 +157,8 @@ def process_chunk(args):
                 amplitudes_gen_method=params["amplitudes_gen_method"],
                 aggregate_bool=params["aggregate_bool"],
                 include_refined_results=True,
+                include_cum_power_with_SNR_filter=params.get("include_cum_power_with_SNR_filter", False),
+                filter_strategy=params.get("filter_strategy", "detectability"),                
                 target_Snr_dist=params["target_Snr_dist"],
                 verbose=params["verbose_bool"],
             )
@@ -225,8 +234,9 @@ if __name__ == "__main__":
         "phi": config["phi"],
         "xI0": config["xI0"],
         "verbose_bool": config["verbose_bool"],
+        "min_l_tail": config["min_l_tail"], 
     }
-    psd_keys = ["flat", "LISA"] if PSD_curve == "all" else [PSD_curve]
+    psd_keys = ["flat", "LISA", "LISA_SNR"] if PSD_curve == "all" else [PSD_curve] 
 
     if not samples_file_path.exists():
         sys.exit(f"Samples file not found: {samples_file_path}. Run script_sample_generation.py first.")
