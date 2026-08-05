@@ -173,16 +173,19 @@ def parameters_to_powers(
     if verbose == True: 
         print(f"Amplitude module contains {np.shape(modes_stacked)[0]} modes")
 
-    # Check for accepted PSD curve weightings. 
-    accepted_PSD_curve_options = {"flat", "LISA"}
-    if PSD_curve not in accepted_PSD_curve_options: 
+    # Check for accepted PSD curve weightings.
+    # Note: "LISA_SNR" uses the same LISA noise-weighted powers as "LISA"; the two
+    # differ only in the later selection step (mode_selector_th applies per-mode SNR
+    # filtering instead of cumulative power thresholding).
+    accepted_PSD_curve_options = {"flat", "LISA", "LISA_SNR"}
+    if PSD_curve not in accepted_PSD_curve_options:
         raise ValueError(f"PSD_curve option not recognised. Please choose from {accepted_PSD_curve_options}.")
 
-    if verbose == True: 
-        print(f"\nGenerating powers with {PSD_curve} PSD curve ...") 
+    if verbose == True:
+        print(f"\nGenerating powers with {PSD_curve} PSD curve ...")
 
-    # Produce noise weighted power arrays. 
-    if PSD_curve == "LISA":
+    # Produce noise weighted power arrays.
+    if PSD_curve in ("LISA", "LISA_SNR"):
         if sensitivity_function:
             # Frequencies 
             freqs = ( trajectory_module.inspiral_generator.eval_integrator_derivative_spline(
