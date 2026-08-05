@@ -17,18 +17,19 @@ file_sections = []                               # Empty = sweep every section p
                                                  # Otherwise a subset list, e.g. ["exploratory", "validation"].
 
 # --- Mode-selection settings ---
-threshold_list = [1e-7, 1e-6, 1e-5, 1e-4, 1e-3, 1e-2, 5e-1, 1e-1]  # Cumulative-power and SNR filter thresholds. 
+threshold_list = [1e-7, 1e-6, 1e-5, 1e-4, 1e-3, 1e-2, 5e-2, 1e-1]  # Cumulative-power and SNR filter thresholds. 
+SNR_distances =  [0.01, 0.10, 0.25, 0.50, 0.75, 1.00, 2.00, 3.00, 5.00]  # Distances in Gpc for "LISA_SNR" filtering. 
 PSD_curve = "all"                                # Options: "flat", "LISA", "LISA_SNR" or "all". 
 min_l_tail = 12                                  # Toggle for minimum l-index to fit tail alpha decay.
 amplitudes_gen_method = "custom"                 # Options: "custom" or "mode_selector_amps".
 aggregate_bool = true                            # Aggregate +/- m modes (keep true).
 
-# --- Physics / trajectory settings ---
-target_Snr_dist = 1.0                            # Reference distance in Gpc for effective LISA SNR.
+# --- Physics / trajectory settings --- 
 T_duration_pad = 10.0                            # Padding duration (yr) so trajectory reaches merger.
 phi = 1.5707963267948966                         # Azimuthal viewing angle (default pi/2).
-xI0 = 1.0                                         # Initial cos(inclination); 1.0 for equatorial.
+xI0 = 1.0                                        # Initial cos(inclination); 1.0 for equatorial.
 
 # --- Output toggles ---
 save_running_curves = true                       # Store per-worker mode-count convergence curves.
-keep_shards = true                              # Keep per-worker shard files after merge (debug); false deletes them.
+keep_shards = true                               # Keep per-worker shard files after merge (debug); false deletes them.
+save_sample_masks = true                         # Toggle whether we save the mode masks for each sample. 
