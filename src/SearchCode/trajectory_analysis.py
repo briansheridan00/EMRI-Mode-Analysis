@@ -348,11 +348,14 @@ def mode_selector_th(
             total_snr2_dist = total_snr2_1gpc / (dist**2)
 
             if total_snr2_dist > 0:
-                eps = (float(num_params) * (dist**2)) / (
+                eps = (float(num_params)) / (
                     2.0 * total_snr2_dist
                 )
             else:
                 eps = 1.0  # Fallback if total SNR is zero
+
+            if eps > 1.0:
+                eps = 1.0  # Cap epsilon at 1.0
 
             eps_list.append(eps)
 

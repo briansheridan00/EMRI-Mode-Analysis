@@ -2,8 +2,8 @@
 #SBATCH --job-name=emri-mode-sweep
 #SBATCH --nodes=1
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=170
-#SBATCH --mem-per-cpu=3500M
+#SBATCH --cpus-per-task=80
+#SBATCH --mem-per-cpu=7G
 #SBATCH --time=60:00:00
 #SBATCH --output=logs/sweep_%j.out
 #SBATCH --error=logs/sweep_%j.err
