@@ -110,6 +110,7 @@ def plot_selected_modes(
     show_box=True, 
     figsize=(14, 6), 
     title_str="", 
+    thresholds_arr_label="Thresholds",
     colour_map="viridis", 
     max_l_old=10.5, 
     max_n_old=55.5,
@@ -222,11 +223,17 @@ def plot_selected_modes(
             for i, th in enumerate(thresholds)
         ]
 
-        legend_location = {ax1: "upper right", ax2: "lower right"}
+        legend_location = {ax1: "upper left", ax2: "lower right"}
         for ax in [ax1, ax2]:
-            leg1 = ax.legend(handles=structure_handles, loc="upper left", title="Modal Extent")
-            ax.add_artist(leg1)
-            ax.legend(handles=threshold_handles, loc=legend_location[ax], title="Thresholds")
+            if ax == ax1:
+                leg1 = ax.legend(handles=structure_handles, loc="lower left", title="Modal Extent")
+                ax.add_artist(leg1)
+                ax.legend(handles=threshold_handles, loc=legend_location[ax], title=thresholds_arr_label, ncol=2, fontsize=8)
+            else:
+                leg1 = ax.legend(handles=structure_handles, loc="upper left", title="Modal Extent")
+                ax.add_artist(leg1)
+                ax.legend(handles=threshold_handles, loc=legend_location[ax], title=thresholds_arr_label, ncol=2, fontsize=8)                
+
 
     if show_box:
         rect_n = patches.Rectangle(

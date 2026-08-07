@@ -213,6 +213,20 @@ def parameters_to_powers(
         return output_powers, output_modes, traj_inspiral_time_seconds 
 
 
+# Function to calculate required mismatch. 
+def compute_indistinguishability_epsilon(total_snr2_1gpc, dist_gpc, num_params=5):
+    """ Compute mismatch target epsilon and cap at 1.0. """ 
+    total_snr2_1gpc = np.asarray(total_snr2_1gpc)
+    dist_gpc = np.asarray(dist_gpc) 
+
+    total_snr2_dist = total_snr2_1gpc / (dist_gpc ** 2)
+    eps = num_params / (2.0 * total_snr2_dist)
+    
+    eps = np.minimum(1.0, eps)
+    eps = np.where(total_snr2_1gpc <= 0, 1.0, eps)
+    
+    return float(eps) if eps.ndim == 0 else eps
+
 
 # Given an array of powers, an array of modes, and a threshold value; extract selected modes. 
 # Note: 
@@ -243,27 +257,17 @@ def mode_selector_th(
 
     valid_psd_curves = ("flat", "LISA", "LISA_SNR")
     if PSD_curve not in valid_psd_curves:
-        raise ValueError(
-            f"PSD_curve must be one of {valid_psd_curves}, got '{PSD_curve}'"
-        )
+        raise ValueError(f"PSD_curve must be one of {valid_psd_curves}, got '{PSD_curve}'")
 
     if powers.ndim != 1:
         raise ValueError(f"powers must be a 1D array, got shape {powers.shape}")
     if full_modes.ndim != 2 or full_modes.shape[1] != 4:
-        raise ValueError(
-            "full_modes must be a 2D array of shape (N, 4), got shape"
-            f" {full_modes.shape}"
-        )
+        raise ValueError(f"full_modes must be a 2D array of shape (N, 4), got shape {full_modes.shape}")
     if len(powers) != len(full_modes):
-        raise ValueError(
-            f"Length mismatch: powers ({len(powers)}) must match full_modes"
-            f" ({len(full_modes)})"
-        )
+        raise ValueError(f"Length mismatch: powers ({len(powers)}) must match full_modes ({len(full_modes)})")
 
     # Format threshold/distance arrays
-    power_thresh_arr = xp.atleast_1d(
-        xp.asarray(power_thresholds, dtype=float)
-    )
+    power_thresh_arr = xp.atleast_1d(xp.asarray(power_thresholds, dtype=float))
 
     # Helper function for cumulative power thresholding
     def _apply_cum_power_thresholds(
@@ -303,11 +307,7 @@ def mode_selector_th(
     valid_mask = xp.isfinite(powers) & (powers >= 0)
     if not xp.any(valid_mask):
         empty_mask = xp.zeros((num_output_configs, len(full_modes)), dtype=bool)
-        return (
-            empty_mask.reshape(-1)
-            if num_output_configs == 1
-            else empty_mask
-        )
+        return empty_mask.reshape(-1) if num_output_configs == 1 else empty_mask
 
     valid_indices = xp.where(valid_mask)[0]
     p_valid = powers[valid_indices]
@@ -316,54 +316,32 @@ def mode_selector_th(
     total_power_full = xp.sum(p_valid)
     if total_power_full <= 0:
         empty_mask = xp.zeros((num_output_configs, len(full_modes)), dtype=bool)
-        return (
-            empty_mask.reshape(-1)
-            if num_output_configs == 1
-            else empty_mask
-        )
+        return empty_mask.reshape(-1) if num_output_configs == 1 else empty_mask
 
-    # 1. Standard Cumulative Power Thresholding ("flat", "LISA", or "LISA_SNR" without distances)
+    # Standard Cumulative Power Thresholding ("flat", "LISA", or "LISA_SNR" without distances)
     if not use_distances:
-        masks = _apply_cum_power_thresholds(
-            p_valid, valid_indices, total_power_full, power_thresh_arr
-        )
-        return (
-            masks.reshape(-1)
-            if len(power_thresh_arr) == 1
-            else masks
-        )
+        masks = _apply_cum_power_thresholds(p_valid, valid_indices, total_power_full, power_thresh_arr)
+        return masks.reshape(-1) if len(power_thresh_arr) == 1 else masks
 
-    # 2. Distance-based SNR thresholding ("LISA_SNR" with distances provided)
+    # Distance-based SNR thresholding ("LISA_SNR" with distances provided)
     else:
         SNR_CONVERSION_1GPC = GM_SUN / (1e9 * PARSEC * (SPEED_OF_LIGHT**2))
 
         # Base total SNR squared at reference distance of 1 Gpc
-        total_snr2_1gpc = (
-            total_power_full * ((m2_mass * SNR_CONVERSION_1GPC) ** 2)
-        )
+        total_snr2_1gpc = (total_power_full * ((m2_mass * SNR_CONVERSION_1GPC) ** 2) )
 
-        eps_list = []
-        for dist in snr_dist_arr:
-            # Scale total SNR^2 for the given distance
-            total_snr2_dist = total_snr2_1gpc / (dist**2)
-
-            if total_snr2_dist > 0:
-                eps = (float(num_params) * (dist**2)) / (
-                    2.0 * total_snr2_dist
-                )
-            else:
-                eps = 1.0  # Fallback if total SNR is zero
-
-            eps_list.append(eps)
+        eps_list = [
+                    compute_indistinguishability_epsilon(
+                        total_snr2_1gpc, 
+                        dist, 
+                        num_params)
+                    for dist in snr_dist_arr 
+                ] 
 
         eps_arr = xp.asarray(eps_list, dtype=float)
 
-        masks = _apply_cum_power_thresholds(
-            p_valid, valid_indices, total_power_full, eps_arr
-        )
-        return (
-            masks.reshape(-1) if len(snr_dist_arr) == 1 else masks
-        )
+        masks = _apply_cum_power_thresholds(p_valid, valid_indices, total_power_full, eps_arr)
+        return masks.reshape(-1) if len(snr_dist_arr) == 1 else masks
 
 
 ### Function to provide full output information as dictionary from input parameters. 
@@ -558,10 +536,11 @@ def selection_from_parameters(
                 if psd_option == "LISA_SNR":
                     epsilon_array = np.array(
                         [
-                            (float(num_params) * (d**2))
-                            / (2.0 * (total_snr2_1gpc / (d**2)))
-                            if total_snr2_1gpc > 0
-                            else 1.0
+                            compute_indistinguishability_epsilon(
+                                total_snr2_1gpc, 
+                                d, 
+                                num_params
+                                )
                             for d in dist_arr
                         ]
                     )
