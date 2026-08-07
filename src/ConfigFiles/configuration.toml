@@ -5,8 +5,8 @@
 # curves) rather than the full per-sample power/mode arrays.
 
 # --- File information ---
-save_file_name = "sweep_results"                 # Output HDF5 file name (in ~/ResultsData/SearchResults/).
-samples_file_name = "saved_parameter_samples"    # Input samples HDF5 (from script_sample_generation.py).
+save_file_name = "sweep_results_v3"                 # Output HDF5 file name (in ~/ResultsData/SearchResults/).
+samples_file_name = "saved_parameter_samples_v2"    # Input samples HDF5 (from script_sample_generation.py).
 author_list = "Brian Sheridan; Zachary Nasipak"  # Author names.
 description = "Aggregated EMRI mode-selection parameter sweep."  # File description metadata.
 include_date_time = true                         # Include creation timestamp in metadata.

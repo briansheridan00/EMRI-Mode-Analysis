@@ -330,6 +330,7 @@ def mode_selector_th(
         # Base total SNR squared at reference distance of 1 Gpc
         total_snr2_1gpc = (total_power_full * ((m2_mass * SNR_CONVERSION_1GPC) ** 2) )
 
+
         eps_list = [
                     compute_indistinguishability_epsilon(
                         total_snr2_1gpc, 
