@@ -473,66 +473,43 @@ def selection_from_parameters(
 
             # Integrated power aggregated over each l-index
             power_l = np.array([np.sum(powers_arr[full_modes[:, 0] == l]) for l in unique_l])
-            power_frac_l = (power_l / total_power if total_power > 0 else np.zeros_like(power_l)) 
-
-            # Max power of an individual mode at max_l
-            mask_max_l = full_modes[:, 0] == max_l
-            max_power_mode_at_max_l = (np.max(powers_arr[mask_max_l]) if np.any(mask_max_l) else 0.0)
-            max_power_frac_at_max_l = (max_power_mode_at_max_l / total_power if total_power > 0 else 0.0)
 
             # Fit exponential tail decay between min_l_tail and max_l
             power_l_max_l = (power_l[unique_l == max_l][0] if max_l in unique_l else 0.0)
             tail_mask_p = ((unique_l >= min_l_tail) & (unique_l <= max_l) & (power_l > 0))
 
+            # Note: exponent must be from natural log powers (as opposed to log10) to estimate tail power. 
             if np.sum(tail_mask_p) > 1:
                 slope_p, _ = np.polyfit(unique_l[tail_mask_p], np.log(power_l[tail_mask_p]), 1)
                 alpha_power = -slope_p
             else:
                 alpha_power = np.nan
 
-            # Estimates for l = max_l + 1 and l > max_l tail
+            # Estimates for l > max_l tail.
             if not np.isnan(alpha_power) and alpha_power > 0:
-                power_est_next_l = power_l_max_l * np.exp(-alpha_power)
                 r_p = np.exp(-alpha_power)
                 power_est_tail = power_l_max_l * (r_p / (1.0 - r_p))
             else:
-                power_est_next_l = 0.0
                 power_est_tail = 0.0
 
-            power_frac_est_next_l = (power_est_next_l / total_power if total_power > 0 else 0.0)
-            power_frac_est_tail = (power_est_tail / total_power if total_power > 0 else 0.0)
-
-            # Estimate missing power
-            sel_key = "selected_modes_" + str(psd_option)
-            if sel_key in results_dictionary:
-                sel_mask = results_dictionary[sel_key]
-                first_mask = sel_mask[0] if sel_mask.ndim > 1 else sel_mask
-                dropped_calc_power = np.sum(powers_arr[~first_mask])
-            else:
-                dropped_calc_power = 0.0
-
-            total_missing_power = dropped_calc_power + power_est_tail
-            total_missing_power_frac = (total_missing_power / total_power if total_power > 0 else 0.0)
-            mismatch_from_power = 0.5 * total_missing_power_frac
-
-            # Store Power Results in Dictionary
-            results_dictionary[f"power_frac_per_l_{psd_option}"] = power_frac_l
-            results_dictionary[f"power_alpha_decay_{psd_option}"] = alpha_power
-            results_dictionary[f"power_frac_max_at_max_l_{psd_option}"] = max_power_frac_at_max_l
-            results_dictionary[f"power_frac_est_next_l_{psd_option}"] = power_frac_est_next_l            
-            results_dictionary[f"power_frac_est_tail_{psd_option}"] = power_frac_est_tail            
-            results_dictionary[f"power_frac_missing_total_{psd_option}"] = total_missing_power_frac
-            results_dictionary[f"mismatch_est_from_power_{psd_option}"] = mismatch_from_power
+            # Store Power Results in Dictionary (skip LISA_SNR key if LISA is also being processed) 
+            if not (psd_option == "LISA_SNR" and "LISA" in psds_to_process):
+                results_dictionary[f"power_recorded_total_{psd_option}_weighted"] = total_power 
+                results_dictionary[f"power_per_l_{psd_option}"] = power_l 
+                results_dictionary[f"power_alpha_decay_{psd_option}"] = alpha_power 
+                results_dictionary[f"power_estimate_tail_{psd_option}"] = power_est_tail
 
             # --- b) SNR Calculations Across Distances (if snr_distances is supplied) ---
             if psd_option in ("LISA", "LISA_SNR") and snr_distances is not None:
                 dist_arr = results_dictionary["snr_distances_gpc"]
                 total_snr2_1gpc = total_power * ((m2 * SNR_CONVERSION_1GPC) ** 2)
 
-                total_snr_values = np.array([np.sqrt(total_snr2_1gpc / (d**2)) for d in dist_arr])
-
-                results_dictionary[f"effective_{psd_option}_SNR_distance_Gpc"] = dist_arr
-                results_dictionary[f"effective_{psd_option}_SNR_value"] = total_snr_values
+                # Save the calculated effective SNR values over distances (only perform once between LISA and LISA_SNR options).
+                snr_key = "effective_snr_value_over_dists"
+                # Check if key exists or not. 
+                if snr_key not in results_dictionary:
+                    total_snr_values = np.array([np.sqrt(total_snr2_1gpc / (d**2)) for d in dist_arr])
+                    results_dictionary[snr_key] = total_snr_values
 
                 if psd_option == "LISA_SNR":
                     epsilon_array = np.array(
@@ -548,6 +525,7 @@ def selection_from_parameters(
                     results_dictionary["epsilon_LISA_SNR"] = epsilon_array
 
             # Cardinality tracker per configuration
+            sel_key = "selected_modes_" + str(psd_option) 
             if sel_key in results_dictionary:
                 sel_mask = results_dictionary[sel_key]
                 if sel_mask.ndim == 1:

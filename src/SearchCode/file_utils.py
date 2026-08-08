@@ -250,20 +250,20 @@ SWEEP_SCALAR_KEYS = [
     # Intrinsic / Extrinsic parameters
     "a", "e0", "p0", "theta", "m1", "m2", "T_inspiral_sec",
 
-    # Flat PSD scalar metrics
-    "power_alpha_decay_flat", "power_frac_max_at_max_l_flat",
-    "power_frac_est_next_l_flat", "power_frac_est_tail_flat",
-    "power_frac_missing_total_flat", "mismatch_est_from_power_flat",
+    # Flat PSD scalar metrics 
+    "power_recorded_total_flat_weighted", 
+    "power_alpha_decay_flat", 
+    "power_estimate_tail_flat", 
 
-    # LISA PSD scalar metrics
-    "power_alpha_decay_LISA", "power_frac_max_at_max_l_LISA",
-    "power_frac_est_next_l_LISA", "power_frac_est_tail_LISA",
-    "power_frac_missing_total_LISA", "mismatch_est_from_power_LISA",
+    # LISA PSD scalar metrics 
+    "power_recorded_total_LISA_weighted", 
+    "power_alpha_decay_LISA", 
+    "power_estimate_tail_LISA", 
 
-    # LISA_SNR PSD scalar metrics
-    "power_alpha_decay_LISA_SNR", "power_frac_max_at_max_l_LISA_SNR",
-    "power_frac_est_next_l_LISA_SNR", "power_frac_est_tail_LISA_SNR",
-    "power_frac_missing_total_LISA_SNR", "mismatch_est_from_power_LISA_SNR", 
+    # LISA_SNR PSD scalar metrics 
+    "power_recorded_total_LISA_SNR_weighted", 
+    "power_alpha_decay_LISA_SNR", 
+    "power_estimate_tail_LISA_SNR", 
 ]
 
 
@@ -288,9 +288,7 @@ class SweepAggregator:
     save_running : bool
         Whether to record the per-worker cumulative mode-count curve.
     save_masks : bool
-        Whether to store per-sample sparse selected-mode indices.
-    include_cum_power_with_SNR_filter : bool
-        If True and psd_key is "LISA_SNR", dual filtering is active using cumulative power thresholds.
+        Whether to store per-sample sparse selected-mode indices. 
     """
 
     def __init__(
@@ -303,7 +301,6 @@ class SweepAggregator:
         epsilon_LISA_SNR=None,
         save_running=True,
         save_masks=True,
-        include_cum_power_with_SNR_filter=False,
         sweep_scalars=SWEEP_SCALAR_KEYS,
     ):
         self.section = section
@@ -314,7 +311,6 @@ class SweepAggregator:
         self.psd_keys = list(psd_keys)
         self.save_running = save_running
         self.save_masks = save_masks
-        self.include_cum_power_with_SNR_filter = include_cum_power_with_SNR_filter
 
         self.nt_k = {}  # Dynamic map: psd_key -> threshold dimension length
         self.union_mask = {k: None for k in self.psd_keys}  # (nt_k, num_modes) bool union
@@ -359,7 +355,7 @@ class SweepAggregator:
                 self.running[k].append(self.union_mask[k].sum(axis=1).copy())
 
         # Dynamically register any new keys output by selection_from_parameters
-        array_prefixes = ("effective_", "epsilon_", "power_frac_per_l_")
+        array_prefixes = ("effective_", "epsilon_", "power_per_l_")
         for key in results.keys():
             if (key.startswith(array_prefixes) or key == "T_inspiral_sec") and key not in self.scalars:
                 self.scalars[key] = []        
@@ -395,7 +391,6 @@ class SweepAggregator:
             f.attrs["psd_keys"] = list(self.psd_keys)
             f.attrs["save_running"] = bool(self.save_running)
             f.attrs["save_masks"] = bool(self.save_masks)
-            f.attrs["include_cum_power_with_SNR_filter"] = bool(self.include_cum_power_with_SNR_filter)
             if self.T_maximum_yr is not None:
                 f.attrs["T_maximum_yr"] = float(self.T_maximum_yr)
             if self.epsilon_LISA_SNR is not None:
@@ -463,7 +458,6 @@ class AggregateSaver:
         snr_distances_gpc=None,
         T_maximum_yr=None,
         epsilon_LISA_SNR=None,
-        include_cum_power_with_SNR_filter=False,
         extra_attrs=None,
     ):
         """Create the file and write global metadata and reference datasets."""
@@ -473,7 +467,6 @@ class AggregateSaver:
             f.attrs["description"] = description
             f.attrs["parameter_labels"] = list(parameter_labels)
             f.attrs["PSD_curves"] = list(psd_curves)
-            f.attrs["include_cum_power_with_SNR_filter"] = bool(include_cum_power_with_SNR_filter)
             if T_maximum_yr is not None:
                 f.attrs["T_maximum_yr"] = float(T_maximum_yr)
             if epsilon_LISA_SNR is not None:
@@ -576,7 +569,7 @@ class AggregateSaver:
         by_section = {}
         thresholds = snr_distances_gpc = psd_keys = full_modes = None
         T_maximum_yr = epsilon_LISA_SNR = None
-        save_running = save_masks = include_cum_power = None
+        save_running = save_masks = None
 
         for path in shard_paths:
             with h5py.File(path, "r") as f:
@@ -596,7 +589,6 @@ class AggregateSaver:
                     full_modes = f["full_modes_reference"][:]
                     save_running = bool(f.attrs["save_running"])
                     save_masks = bool(f.attrs.get("save_masks", False))
-                    include_cum_power = bool(f.attrs.get("include_cum_power_with_SNR_filter", False))
 
         if full_modes is None:
             return {}
@@ -611,7 +603,6 @@ class AggregateSaver:
             snr_distances_gpc=snr_distances_gpc,
             T_maximum_yr=T_maximum_yr,
             epsilon_LISA_SNR=epsilon_LISA_SNR,
-            include_cum_power_with_SNR_filter=include_cum_power,
             extra_attrs=extra_attrs,
         )
 

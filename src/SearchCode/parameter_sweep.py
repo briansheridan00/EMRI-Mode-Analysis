@@ -306,6 +306,7 @@ if __name__ == "__main__":
                 "num_workers": NCPUS,
                 "samples_file": str(samples_file_path),
                 "PSD_curve": PSD_curve,
+                "threshold_list": sweep_params["threshold_list"],
                 "SNR_distances": sweep_params["SNR_distances"],
                 "T_duration_pad": sweep_params["T_duration_pad"],
                 **({"creation_time": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime())}
