@@ -2,6 +2,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import matplotlib.patches as patches
 from matplotlib.colors import ListedColormap
+import matplotlib.colors as mcolors
 
 
 ### Plot geenrated parameter sample points. 
@@ -280,3 +281,371 @@ def plot_selected_modes(
 
     # Return the figure object directly to the caller
     return fig
+
+
+
+### Plot selected modes, only a single array of mode values [l,m,k,n], not a multidimensional boolean 
+#   array over thresholds, over full range of existing modes with extended subplot panels.
+def plot_extended_mode_map(
+    full_modes,
+    selected_modes=None,
+    max_delta=4,
+    figsize=(12, 15),
+    super_title="",
+):
+    full_modes = np.asarray(full_modes)
+    if full_modes.ndim != 2 or full_modes.shape[1] != 4:
+        raise ValueError("full_modes must be a 2D array with shape (N, 4)")
+
+    if selected_modes is not None and len(selected_modes) > 0:
+        selected_modes = np.asarray(selected_modes)
+        if selected_modes.ndim != 2 or selected_modes.shape[1] != 4:
+            raise ValueError(
+                "selected_modes must be a 2D array with shape (M, 4)"
+            )
+    else:
+        selected_modes = np.empty((0, 4), dtype=int)
+
+    # Determine universal bounding limits across ALL modes
+    all_modes = (
+        np.vstack([full_modes, selected_modes])
+        if selected_modes.size
+        else full_modes
+    )
+
+    l_vals = full_modes[:, 0].astype(int)
+    m_vals = full_modes[:, 1].astype(int)
+    k_vals = full_modes[:, 2].astype(int)
+    n_vals = full_modes[:, 3].astype(int)
+
+    l_min, l_max = int(all_modes[:, 0].min()), int(all_modes[:, 0].max())
+    m_min, m_max = int(all_modes[:, 1].min()), int(all_modes[:, 1].max())
+    n_min, n_max = int(all_modes[:, 3].min()), int(all_modes[:, 3].max())
+
+    def make_count_grid(x_vals, y_vals, x_min, x_max, y_min, y_max):
+        """Computes mode counts per cell to preserve submode density across k."""
+        grid = np.zeros((y_max - y_min + 1, x_max - x_min + 1), dtype=float)
+        if x_vals.size > 0:
+            x = x_vals.astype(int) - x_min
+            y = y_vals.astype(int) - y_min
+            np.add.at(grid, (y, x), 1)
+        return grid
+
+    def plot_mask(ax, full_grid, sel_grid, 
+                  x_min, x_max, y_min, y_max,
+                  xlabel, ylabel, title,
+                  ):
+        extent = [x_min - 0.5, x_max + 0.5, y_min - 0.5, y_max + 0.5]
+
+        # Plot baseline reference modes in a solid, opaque dark grey
+        full_mask = np.ma.masked_where(full_grid == 0, full_grid > 0)
+        solid_grey = mcolors.ListedColormap(["#666666"])
+        ax.imshow(
+            full_mask,
+            origin="lower",
+            cmap=solid_grey,
+            interpolation="none",
+            extent=extent,
+            aspect="auto",
+            alpha=1.0,
+        )
+
+        # Plot selected modes overlay in vibrant red/orange
+        if sel_grid is not None and np.any(sel_grid > 0):
+            sel_mask = np.ma.masked_where(sel_grid == 0, sel_grid)
+            ax.imshow(
+                sel_mask,
+                origin="lower",
+                cmap="Reds",
+                interpolation="none",
+                extent=extent,
+                aspect="auto",
+                alpha=0.85,
+                vmin=0,
+                vmax=np.max(sel_grid),
+            )
+
+        ax.set_xlabel(xlabel)
+        ax.set_ylabel(ylabel)
+        ax.set_title(title)
+
+        # Smart tick placement
+        x_ticks = np.arange(x_min, x_max + 1)
+        y_ticks = np.arange(y_min, y_max + 1)
+        if len(x_ticks) > 20:
+            x_ticks = x_ticks[:: max(1, len(x_ticks) // 20)]
+        if len(y_ticks) > 20:
+            y_ticks = y_ticks[:: max(1, len(y_ticks) // 20)]
+
+        ax.set_xticks(x_ticks)
+        ax.set_yticks(y_ticks)
+        ax.set_xlim(x_min - 0.5, x_max + 0.5)
+        ax.set_ylim(y_min - 0.5, y_max + 0.5)
+        ax.grid(True, ls=":", alpha=0.3)
+
+    # Dynamic subplot grid allocation based on max_delta
+    total_plots = 1 + (max_delta + 1)
+    n_cols = 2
+    n_rows = int(np.ceil(total_plots / n_cols))
+
+    fig, axes = plt.subplots( n_rows, n_cols, figsize=figsize, constrained_layout=True )
+    axes = axes.flatten()
+
+    # 1. Plot overall (l, m) space
+    full_lm = make_count_grid(l_vals, m_vals, l_min, l_max, m_min, m_max)
+    sel_lm = None
+    if selected_modes.size:
+        sel_lm = make_count_grid(
+            selected_modes[:, 0],
+            selected_modes[:, 1],
+            l_min, l_max, m_min, m_max,
+        )
+
+    plot_mask(axes[0], full_lm, sel_lm,
+              l_min, l_max, m_min, m_max, 
+              xlabel="$l$", ylabel="$m$",
+              title="Existing modes in $(l, m)$ space",
+              )
+
+    # 2. Plot (l, n) slices for l - |m| = cond
+    for idx, cond in enumerate(range(0, max_delta + 1), start=1):
+        ax = axes[idx]
+
+        full_sel = (l_vals - np.abs(m_vals)) == cond
+        full_ln = make_count_grid( l_vals[full_sel], n_vals[full_sel], l_min, l_max, n_min, n_max )
+
+        sel_ln = None
+        if selected_modes.size:
+            sel_l = selected_modes[:, 0].astype(int)
+            sel_m = selected_modes[:, 1].astype(int)
+            sel_n = selected_modes[:, 3].astype(int)
+            sel_cond = (sel_l - np.abs(sel_m)) == cond
+            sel_ln = make_count_grid(
+                sel_l[sel_cond], sel_n[sel_cond], l_min, l_max, n_min, n_max
+            )
+
+        plot_mask( ax, full_ln, sel_ln,
+            l_min, l_max, n_min, n_max,
+            xlabel="$l$", ylabel="$n$",
+            title=f"Existing modes in $(l, n)$ for $l - |m| = {cond}$",
+        )
+
+    # Turn off unused subplots if total_plots < len(axes)
+    for unused_ax in axes[total_plots:]:
+        unused_ax.axis("off")
+
+    # Verification to inspect the n=0 gap at l=2, m=0
+    #axes[3].set_ylim(-5, 5)  # Zooms in around n=0 for l - |m| = 2
+
+    fig.suptitle(super_title, fontsize=14)
+    plt.show()
+
+
+
+### Plot a condensed 1x2 heatmap grid of a single array of modes of form [l,m,k,n], not 
+#   a multidimensional boolean array over thresholds, 
+#   showing the depth of n-modes and l-abs(m) values as the heatmap colour. 
+def plot_lmn_summary_panel(
+    full_modes,
+    selected_modes=None,
+    figsize=(13.5, 5.5),
+    super_title="",
+    cmap_lm="Reds",
+    cmap_ln="YlOrRd",
+):
+    full_modes = np.asarray(full_modes)
+    if full_modes.ndim != 2 or full_modes.shape[1] != 4:
+        raise ValueError("full_modes must be a 2D array with shape (N, 4)")
+
+    if selected_modes is not None and len(selected_modes) > 0:
+        selected_modes = np.asarray(selected_modes)
+        if selected_modes.ndim != 2 or selected_modes.shape[1] != 4:
+            raise ValueError(
+                "selected_modes must be a 2D array with shape (M, 4)"
+            )
+    else:
+        selected_modes = np.empty((0, 4), dtype=int)
+
+    # Determine universal bounding limits across ALL modes
+    all_modes = (
+        np.vstack([full_modes, selected_modes])
+        if selected_modes.size
+        else full_modes
+    )
+
+    l_vals_full = full_modes[:, 0].astype(int)
+    m_vals_full = full_modes[:, 1].astype(int)
+    n_vals_full = full_modes[:, 3].astype(int)
+
+    l_min, l_max = int(all_modes[:, 0].min()), int(all_modes[:, 0].max())
+    m_min, m_max = int(all_modes[:, 1].min()), int(all_modes[:, 1].max())
+    n_min, n_max = int(all_modes[:, 3].min()), int(all_modes[:, 3].max())
+
+    def make_count_grid(x_vals, y_vals, x_min, x_max, y_min, y_max):
+        grid = np.zeros((y_max - y_min + 1, x_max - x_min + 1), dtype=float)
+        if x_vals.size > 0:
+            x = x_vals.astype(int) - x_min
+            y = y_vals.astype(int) - y_min
+            np.add.at(grid, (y, x), 1)
+        return grid
+
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=figsize, constrained_layout=True)
+
+    # First Plot: (l, m) space
+    extent_lm = [l_min - 0.5, l_max + 0.5, m_min - 0.5, m_max + 0.5]
+    full_lm = make_count_grid(l_vals_full, m_vals_full, l_min, l_max, m_min, m_max)
+
+    # Baseline reference modes in solid grey (#666666)
+    full_mask_lm = np.ma.masked_where(full_lm == 0, full_lm > 0)
+    solid_grey = mcolors.ListedColormap(["#666666"])
+    ax1.imshow(
+        full_mask_lm,
+        origin="lower",
+        cmap=solid_grey,
+        interpolation="none",
+        extent=extent_lm,
+        aspect="auto",
+        alpha=1.0,
+    )
+
+    # Overlay selected modes in Reds
+    im1 = None
+    if selected_modes.size:
+        sel_lm = make_count_grid(
+            selected_modes[:, 0],
+            selected_modes[:, 1],
+            l_min,
+            l_max,
+            m_min,
+            m_max,
+        )
+        if np.any(sel_lm > 0):
+            sel_mask_lm = np.ma.masked_where(sel_lm == 0, sel_lm)
+            vmax_lm = max(1, int(np.max(sel_lm)))
+            im1 = ax1.imshow(
+                sel_mask_lm,
+                origin="lower",
+                cmap=cmap_lm if cmap_lm else "Reds",
+                interpolation="none",
+                extent=extent_lm,
+                aspect="auto",
+                alpha=0.85,
+                vmin=1,
+                vmax=vmax_lm,
+            )
+
+    # Colorbar for Plot 1
+    if im1 is not None:
+        cbar1 = fig.colorbar(im1, ax=ax1, shrink=0.85, pad=0.03)
+        cbar1.set_label("Selected mode density", fontsize=11)
+        if vmax_lm <= 10:
+            cbar1.set_ticks(np.arange(1, vmax_lm + 1))
+    else:
+        norm_cat = mcolors.BoundaryNorm([0, 0.5, 1], solid_grey.N)
+        sm1 = plt.cm.ScalarMappable(cmap=solid_grey, norm=norm_cat)
+        sm1.set_array([])
+        cbar1 = fig.colorbar(sm1, ax=ax1, shrink=0.85, pad=0.03, ticks=[0.25])
+        cbar1.ax.set_yticklabels(["Unselected"])
+
+    ax1.set_xlabel("$l$", fontsize=12)
+    ax1.set_ylabel("$m$", fontsize=12)
+    ax1.set_title("Modes in $(l, m)$ space", fontsize=13)
+
+    x_ticks_lm = np.arange(l_min, l_max + 1)
+    y_ticks_lm = np.arange(m_min, m_max + 1)
+    if len(x_ticks_lm) > 20:
+        x_ticks_lm = x_ticks_lm[:: max(1, len(x_ticks_lm) // 20)]
+    if len(y_ticks_lm) > 20:
+        y_ticks_lm = y_ticks_lm[:: max(1, len(y_ticks_lm) // 20)]
+
+    ax1.set_xticks(x_ticks_lm)
+    ax1.set_yticks(y_ticks_lm)
+    ax1.set_xlim(l_min - 0.5, l_max + 0.5)
+    ax1.set_ylim(m_min - 0.5, m_max + 0.5)
+    ax1.grid(True, ls=":", alpha=0.3)
+
+    
+    # Second Plot: (l, n) space
+    extent_ln = [l_min - 0.5, l_max + 0.5, n_min - 0.5, n_max + 0.5]
+
+    # Baseline existing modes in solid grey
+    full_ln_baseline = make_count_grid(l_vals_full, n_vals_full, l_min, l_max, n_min, n_max)
+    full_mask_ln = np.ma.masked_where(full_ln_baseline == 0, full_ln_baseline > 0)
+    ax2.imshow(
+        full_mask_ln,
+        origin="lower",
+        cmap=solid_grey,
+        interpolation="none",
+        extent=extent_ln,
+        aspect="auto",
+        alpha=1.0,
+    )
+
+    # Initialize grid with NaN so unselected modes defer to grey baseline
+    max_delta_grid = np.full((n_max - n_min + 1, l_max - l_min + 1), np.nan, dtype=float)
+
+    if selected_modes.size > 0:
+        sel_l = selected_modes[:, 0].astype(int)
+        sel_m = selected_modes[:, 1].astype(int)
+        sel_n = selected_modes[:, 3].astype(int)
+        sel_delta = sel_l - np.abs(sel_m)
+
+        # Iterate over unique (l, n) modes present in selected_modes
+        unique_ln, inv_idx = np.unique(
+            np.column_stack([sel_l, sel_n]), axis=0, return_inverse=True
+        )
+
+        for i, (l_val, n_val) in enumerate(unique_ln):
+            max_delta = np.max(sel_delta[inv_idx == i])
+            r_idx, c_idx = n_val - n_min, l_val - l_min
+            max_delta_grid[r_idx, c_idx] = max_delta
+
+    # Overlay max l - |m| colormap starting at vmin=0
+    if not np.all(np.isnan(max_delta_grid)):
+        max_delta_val = int(np.nanmax(max_delta_grid))
+        active_mask = np.ma.masked_invalid(max_delta_grid)
+        im2 = ax2.imshow(
+            active_mask,
+            origin="lower",
+            cmap=cmap_ln if cmap_ln else "YlOrRd",
+            interpolation="none",
+            extent=extent_ln,
+            aspect="auto",
+            alpha=0.9,
+            vmin=0,
+            vmax=max_delta_val,
+        )
+        cbar2 = fig.colorbar(im2, ax=ax2, shrink=0.85, pad=0.03)
+        cbar2.set_label(r"Max containment depth ($l - |m|$)", fontsize=11)
+        if max_delta_val <= 10:
+            cbar2.set_ticks(np.arange(0, max_delta_val + 1))
+    else:
+        norm_cat = mcolors.BoundaryNorm([0, 0.5, 1], solid_grey.N)
+        sm2 = plt.cm.ScalarMappable(cmap=solid_grey, norm=norm_cat)
+        sm2.set_array([])
+        cbar2 = fig.colorbar(sm2, ax=ax2, shrink=0.85, pad=0.03, ticks=[0.25])
+        cbar2.ax.set_yticklabels(["Unselected"])
+
+    ax2.set_xlabel("$l$", fontsize=12)
+    ax2.set_ylabel("$n$", fontsize=12)
+    ax2.set_title(
+        "Max $(l - |m|)$ containment depth in $(l, n)$ space", fontsize=13
+    )
+
+    x_ticks_ln = np.arange(l_min, l_max + 1)
+    y_ticks_ln = np.arange(n_min, n_max + 1)
+    if len(x_ticks_ln) > 20:
+        x_ticks_ln = x_ticks_ln[:: max(1, len(x_ticks_ln) // 20)]
+    if len(y_ticks_ln) > 20:
+        y_ticks_ln = y_ticks_ln[:: max(1, len(y_ticks_ln) // 20)]
+
+    ax2.set_xticks(x_ticks_ln)
+    ax2.set_yticks(y_ticks_ln)
+    ax2.set_xlim(l_min - 0.5, l_max + 0.5)
+    ax2.set_ylim(n_min - 0.5, n_max + 0.5)
+    ax2.grid(True, ls=":", alpha=0.3)
+
+    if super_title:
+        fig.suptitle(super_title, fontsize=14)
+
+    plt.show()    

@@ -251,19 +251,19 @@ SWEEP_SCALAR_KEYS = [
     "a", "e0", "p0", "theta", "m1", "m2", "T_inspiral_sec",
 
     # Flat PSD scalar metrics 
-    "power_recorded_total_flat_weighted", 
     "power_alpha_decay_flat", 
     "power_estimate_tail_flat", 
+    "power_alpha_decay_flat_max_mode",
 
     # LISA PSD scalar metrics 
-    "power_recorded_total_LISA_weighted", 
     "power_alpha_decay_LISA", 
     "power_estimate_tail_LISA", 
+    "power_alpha_decay_LISA_max_mode",
 
     # LISA_SNR PSD scalar metrics 
-    "power_recorded_total_LISA_SNR_weighted", 
     "power_alpha_decay_LISA_SNR", 
     "power_estimate_tail_LISA_SNR", 
+    "power_alpha_decay_LISA_SNR_max_mode",
 ]
 
 
@@ -355,7 +355,7 @@ class SweepAggregator:
                 self.running[k].append(self.union_mask[k].sum(axis=1).copy())
 
         # Dynamically register any new keys output by selection_from_parameters
-        array_prefixes = ("effective_", "epsilon_", "power_per_l_")
+        array_prefixes = ("effective_", "epsilon_", "power_per_l_", "cutoff_")
         for key in results.keys():
             if (key.startswith(array_prefixes) or key == "T_inspiral_sec") and key not in self.scalars:
                 self.scalars[key] = []        

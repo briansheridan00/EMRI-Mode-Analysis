@@ -241,6 +241,7 @@ def mode_selector_th(
     m2_mass=10.0,
     num_params=5,  # Default number of parameters
     min_snr_floor=0.0,
+    output_cutoff_power=False,  # Toggle to output the power of the last selected mode
 ):
     """Select gravitational wave modes based on PSD_curve selection options:
 
@@ -274,10 +275,10 @@ def mode_selector_th(
         p_valid_vals, valid_idxs, total_pow, eps_arr
     ):
         """Internal helper to apply relative cumulative power thresholding for an array
-
         of epsilon values.
         """
         out_masks = xp.zeros((len(eps_arr), len(full_modes)), dtype=bool)
+        cutoff_powers = xp.zeros(len(eps_arr), dtype=float)
 
         sort_idx = xp.argsort(p_valid_vals)[::-1]
         p_sorted = p_valid_vals[sort_idx]
@@ -291,8 +292,14 @@ def mode_selector_th(
 
             keep_indices = original_sorted_indices[:n_keep]
             out_masks[i, keep_indices] = True
+            
+            # Record the power of the last selected mode (at threshold)
+            if n_keep > 0:
+                cutoff_powers[i] = p_sorted[n_keep - 1]
+            else:
+                cutoff_powers[i] = 0.0
 
-        return out_masks
+        return out_masks, cutoff_powers
 
     # Determine whether to use distances or threshold values
     use_distances = (PSD_curve == "LISA_SNR") and (snr_distances is not None)
@@ -305,44 +312,47 @@ def mode_selector_th(
 
     # Validate non-finite or non-positive power values
     valid_mask = xp.isfinite(powers) & (powers >= 0)
-    if not xp.any(valid_mask):
+    if not xp.any(valid_mask) or xp.sum(powers[xp.where(valid_mask)[0]]) <= 0:
         empty_mask = xp.zeros((num_output_configs, len(full_modes)), dtype=bool)
-        return empty_mask.reshape(-1) if num_output_configs == 1 else empty_mask
+        empty_cutoff = xp.zeros(num_output_configs, dtype=float)
+        
+        out_m = empty_mask.reshape(-1) if num_output_configs == 1 else empty_mask
+        out_c = empty_cutoff[0] if num_output_configs == 1 else empty_cutoff
+        
+        return (out_m, out_c) if output_cutoff_power else out_m
 
     valid_indices = xp.where(valid_mask)[0]
     p_valid = powers[valid_indices]
-
-    # Calculate total full power
     total_power_full = xp.sum(p_valid)
-    if total_power_full <= 0:
-        empty_mask = xp.zeros((num_output_configs, len(full_modes)), dtype=bool)
-        return empty_mask.reshape(-1) if num_output_configs == 1 else empty_mask
 
     # Standard Cumulative Power Thresholding ("flat", "LISA", or "LISA_SNR" without distances)
     if not use_distances:
-        masks = _apply_cum_power_thresholds(p_valid, valid_indices, total_power_full, power_thresh_arr)
-        return masks.reshape(-1) if len(power_thresh_arr) == 1 else masks
-
-    # Distance-based SNR thresholding ("LISA_SNR" with distances provided)
+        masks, cutoff_p = _apply_cum_power_thresholds(p_valid, valid_indices, total_power_full, power_thresh_arr)
     else:
         SNR_CONVERSION_1GPC = GM_SUN / (1e9 * PARSEC * (SPEED_OF_LIGHT**2))
-
-        # Base total SNR squared at reference distance of 1 Gpc
         total_snr2_1gpc = (total_power_full * ((m2_mass * SNR_CONVERSION_1GPC) ** 2) )
 
-
         eps_list = [
-                    compute_indistinguishability_epsilon(
-                        total_snr2_1gpc, 
-                        dist, 
-                        num_params)
-                    for dist in snr_dist_arr 
-                ] 
-
+            compute_indistinguishability_epsilon(
+                total_snr2_1gpc, 
+                dist, 
+                num_params)
+            for dist in snr_dist_arr 
+        ] 
         eps_arr = xp.asarray(eps_list, dtype=float)
+        masks, cutoff_p = _apply_cum_power_thresholds(p_valid, valid_indices, total_power_full, eps_arr)
 
-        masks = _apply_cum_power_thresholds(p_valid, valid_indices, total_power_full, eps_arr)
-        return masks.reshape(-1) if len(snr_dist_arr) == 1 else masks
+    # Format outputs based on scalar vs array inputs
+    if num_output_configs == 1:
+        res_masks = masks.reshape(-1)
+        res_cutoff = cutoff_p[0]
+    else:
+        res_masks = masks
+        res_cutoff = cutoff_p
+
+    if output_cutoff_power:
+        return res_masks, res_cutoff
+    return res_masks
 
 
 ### Function to provide full output information as dictionary from input parameters. 
@@ -434,7 +444,7 @@ def selection_from_parameters(
             amplitudes_gen_method, amplitudes_gen_mode_selector_module, aggregate_bool, verbose,
         )
 
-        selected_modes_temp = mode_selector_th(
+        selected_modes_temp, cutoff_powers_temp = mode_selector_th( 
             powers_temp,
             modes_full_temp,
             PSD_curve=psd_opt,
@@ -442,12 +452,14 @@ def selection_from_parameters(
             snr_distances=snr_distances,  # Passes None if not provided
             m2_mass=m2,
             num_params=num_params,
+            output_cutoff_power=True,
         )
 
         results_dictionary["full_modes"] = modes_full_temp
         results_dictionary["powers_" + psd_opt] = powers_temp
         results_dictionary["selected_modes_" + psd_opt] = selected_modes_temp
         results_dictionary["T_inspiral_sec"] = inspiral_time_seconds_temp
+        results_dictionary["cutoff_powers"] = cutoff_powers_temp 
 
         if verbose:
             print(f"[+] Powers calculated and mode selection completed for {psd_opt} PSD.")
@@ -492,12 +504,20 @@ def selection_from_parameters(
             else:
                 power_est_tail = 0.0
 
-            # Store Power Results in Dictionary (skip LISA_SNR key if LISA is also being processed) 
-            if not (psd_option == "LISA_SNR" and "LISA" in psds_to_process):
-                results_dictionary[f"power_recorded_total_{psd_option}_weighted"] = total_power 
-                results_dictionary[f"power_per_l_{psd_option}"] = power_l 
-                results_dictionary[f"power_alpha_decay_{psd_option}"] = alpha_power 
-                results_dictionary[f"power_estimate_tail_{psd_option}"] = power_est_tail
+            # Store Power Results in Dictionary 
+            results_dictionary[f"power_per_l_{psd_option}"] = power_l 
+            results_dictionary[f"power_alpha_decay_{psd_option}"] = alpha_power 
+            results_dictionary[f"power_estimate_tail_{psd_option}"] = power_est_tail
+
+
+            # Max mode power per l results
+            max_power_per_l = np.array( [np.max(powers_arr[full_modes[:, 0] == l_val]) for l_val in unique_l] )
+            slope_max, _ = np.polyfit( unique_l[tail_mask_p], np.log(max_power_per_l[tail_mask_p]), 1 )
+            alpha_max = -slope_max
+
+            results_dictionary[f"power_per_l_{psd_option}_max_mode"] = max_power_per_l 
+            results_dictionary[f"power_alpha_decay_{psd_option}_max_mode"] = alpha_max 
+
 
             # --- b) SNR Calculations Across Distances (if snr_distances is supplied) ---
             if psd_option in ("LISA", "LISA_SNR") and snr_distances is not None:
