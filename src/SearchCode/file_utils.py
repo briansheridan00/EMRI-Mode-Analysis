@@ -252,17 +252,14 @@ SWEEP_SCALAR_KEYS = [
 
     # Flat PSD scalar metrics 
     "power_alpha_decay_flat", 
-    "power_estimate_tail_flat", 
     "power_alpha_decay_flat_max_mode",
 
     # LISA PSD scalar metrics 
     "power_alpha_decay_LISA", 
-    "power_estimate_tail_LISA", 
     "power_alpha_decay_LISA_max_mode",
 
     # LISA_SNR PSD scalar metrics 
     "power_alpha_decay_LISA_SNR", 
-    "power_estimate_tail_LISA_SNR", 
     "power_alpha_decay_LISA_SNR_max_mode",
 ]
 

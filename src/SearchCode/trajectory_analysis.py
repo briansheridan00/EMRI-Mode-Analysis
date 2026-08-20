@@ -459,7 +459,7 @@ def selection_from_parameters(
         results_dictionary["powers_" + psd_opt] = powers_temp
         results_dictionary["selected_modes_" + psd_opt] = selected_modes_temp
         results_dictionary["T_inspiral_sec"] = inspiral_time_seconds_temp
-        results_dictionary["cutoff_powers"] = cutoff_powers_temp 
+        results_dictionary["cutoff_powers_" + psd_opt] = cutoff_powers_temp  
 
         if verbose:
             print(f"[+] Powers calculated and mode selection completed for {psd_opt} PSD.")
