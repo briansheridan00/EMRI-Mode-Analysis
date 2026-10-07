@@ -224,7 +224,7 @@ def plot_selected_modes(
             for i, th in enumerate(thresholds)
         ]
 
-        legend_location = {ax1: "upper left", ax2: "lower right"}
+        legend_location = {ax1: "lower right", ax2: "lower right"}
         for ax in [ax1, ax2]:
             if ax == ax1:
                 leg1 = ax.legend(handles=structure_handles, loc="lower left", title="Modal Extent")
@@ -537,7 +537,7 @@ def plot_lmn_summary_panel(
     # Colorbar for Plot 1
     if im1 is not None:
         cbar1 = fig.colorbar(im1, ax=ax1, shrink=0.85, pad=0.03)
-        cbar1.set_label("Selected mode density", fontsize=11)
+        cbar1.set_label("Selected mode density")#, fontsize=11)
         if vmax_lm <= 10:
             cbar1.set_ticks(np.arange(1, vmax_lm + 1))
     else:
@@ -547,9 +547,9 @@ def plot_lmn_summary_panel(
         cbar1 = fig.colorbar(sm1, ax=ax1, shrink=0.85, pad=0.03, ticks=[0.25])
         cbar1.ax.set_yticklabels(["Unselected"])
 
-    ax1.set_xlabel("$l$", fontsize=12)
-    ax1.set_ylabel("$m$", fontsize=12)
-    ax1.set_title("Modes in $(l, m)$ space", fontsize=13)
+    ax1.set_xlabel("$l$")#, fontsize=12)
+    ax1.set_ylabel("$m$")#, fontsize=12)
+    ax1.set_title("Modes in $(l, m)$ space")#, fontsize=13)
 
     x_ticks_lm = np.arange(l_min, l_max + 1)
     y_ticks_lm = np.arange(m_min, m_max + 1)
@@ -616,7 +616,7 @@ def plot_lmn_summary_panel(
             vmax=max_delta_val,
         )
         cbar2 = fig.colorbar(im2, ax=ax2, shrink=0.85, pad=0.03)
-        cbar2.set_label(r"Max containment depth ($l - |m|$)", fontsize=11)
+        cbar2.set_label(r"Max containment depth ($l - |m|$)")#, fontsize=11)
         if max_delta_val <= 10:
             cbar2.set_ticks(np.arange(0, max_delta_val + 1))
     else:
@@ -626,11 +626,9 @@ def plot_lmn_summary_panel(
         cbar2 = fig.colorbar(sm2, ax=ax2, shrink=0.85, pad=0.03, ticks=[0.25])
         cbar2.ax.set_yticklabels(["Unselected"])
 
-    ax2.set_xlabel("$l$", fontsize=12)
-    ax2.set_ylabel("$n$", fontsize=12)
-    ax2.set_title(
-        "Max $(l - |m|)$ containment depth in $(l, n)$ space", fontsize=13
-    )
+    ax2.set_xlabel("$l$")#, fontsize=12)
+    ax2.set_ylabel("$n$")#, fontsize=12)
+    ax2.set_title("Max $(l - |m|)$ containment depth in $(l, n)$ space")#, fontsize=13)
 
     x_ticks_ln = np.arange(l_min, l_max + 1)
     y_ticks_ln = np.arange(n_min, n_max + 1)
@@ -646,6 +644,6 @@ def plot_lmn_summary_panel(
     ax2.grid(True, ls=":", alpha=0.3)
 
     if super_title:
-        fig.suptitle(super_title, fontsize=14)
+        fig.suptitle(super_title)#, fontsize=14)
 
     plt.show()    

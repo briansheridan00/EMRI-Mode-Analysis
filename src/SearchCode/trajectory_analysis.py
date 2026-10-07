@@ -238,6 +238,7 @@ def mode_selector_th(
     PSD_curve="flat",  # Options: "flat", "LISA", "LISA_SNR"
     power_thresholds=1e-5,  # Single float or array of epsilon values
     snr_distances=None,  # Single float/array of distances (Gpc), or None
+    m1_mass=1e6,
     m2_mass=10.0,
     num_params=5,  # Default number of parameters
     min_snr_floor=0.0,
@@ -329,8 +330,8 @@ def mode_selector_th(
     if not use_distances:
         masks, cutoff_p = _apply_cum_power_thresholds(p_valid, valid_indices, total_power_full, power_thresh_arr)
     else:
-        SNR_CONVERSION_1GPC = GM_SUN / (1e9 * PARSEC * (SPEED_OF_LIGHT**2))
-        total_snr2_1gpc = (total_power_full * ((m2_mass * SNR_CONVERSION_1GPC) ** 2) )
+        SNR_CONVERSION_1GPC = (m1_mass * m2_mass) / (m1_mass + m2_mass) * GM_SUN / (1e9 * PARSEC * (SPEED_OF_LIGHT**2))
+        total_snr2_1gpc = ( total_power_full * (SNR_CONVERSION_1GPC ** 2) ) 
 
         eps_list = [
             compute_indistinguishability_epsilon(
@@ -450,6 +451,7 @@ def selection_from_parameters(
             PSD_curve=psd_opt,
             power_thresholds=threshold_list,
             snr_distances=snr_distances,  # Passes None if not provided
+            m1_mass=m1,
             m2_mass=m2,
             num_params=num_params,
             output_cutoff_power=True,
@@ -465,9 +467,7 @@ def selection_from_parameters(
             print(f"[+] Powers calculated and mode selection completed for {psd_opt} PSD.")
 
     # --- Post-processing & Refined Tail Analysis ---
-    if include_refined_results:
-        SNR_CONVERSION_1GPC = GM_SUN / (1e9 * PARSEC * (SPEED_OF_LIGHT**2))
-
+    if include_refined_results: 
         for psd_option in psds_to_process:
             power_key = "powers_" + str(psd_option)
             if power_key not in results_dictionary:
@@ -504,11 +504,25 @@ def selection_from_parameters(
             else:
                 power_est_tail = 0.0
 
+            # Integrated power of old modal range
+            l_vals = full_modes[:, 0]
+            n_vals = full_modes[:, 1]
+
+            old_box_valid_mask = (l_vals <= 10) & (np.abs(n_vals) <= 55)
+            old_box_unique_l = np.unique(l_vals[old_box_valid_mask]) 
+
+            powers_filtered = powers_arr[old_box_valid_mask]
+            l_filtered = l_vals[old_box_valid_mask]
+            power_per_l_old_box = np.array([
+                np.sum(powers_filtered[l_filtered == l]) 
+                for l in old_box_unique_l
+            ])
+
             # Store Power Results in Dictionary 
             results_dictionary[f"power_per_l_{psd_option}"] = power_l 
             results_dictionary[f"power_alpha_decay_{psd_option}"] = alpha_power 
             results_dictionary[f"power_estimate_tail_{psd_option}"] = power_est_tail
-
+            results_dictionary[f"power_per_l_old_range_{psd_option}"] = power_per_l_old_box 
 
             # Max mode power per l results
             max_power_per_l = np.array( [np.max(powers_arr[full_modes[:, 0] == l_val]) for l_val in unique_l] )
@@ -521,8 +535,9 @@ def selection_from_parameters(
 
             # --- b) SNR Calculations Across Distances (if snr_distances is supplied) ---
             if psd_option in ("LISA", "LISA_SNR") and snr_distances is not None:
+                SNR_CONVERSION_1GPC = (m1 * m2) / (m1 + m2) * GM_SUN / (1e9 * PARSEC * (SPEED_OF_LIGHT**2))
                 dist_arr = results_dictionary["snr_distances_gpc"]
-                total_snr2_1gpc = total_power * ((m2 * SNR_CONVERSION_1GPC) ** 2)
+                total_snr2_1gpc = total_power * (SNR_CONVERSION_1GPC ** 2)
 
                 # Save the calculated effective SNR values over distances (only perform once between LISA and LISA_SNR options).
                 snr_key = "effective_snr_value_over_dists"
