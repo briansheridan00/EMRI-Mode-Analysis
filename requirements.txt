@@ -1,0 +1,16 @@
+# Python >= 3.11 (tomllib). Tested with Python 3.12.
+# Install with:  pip install -r requirements.txt
+numpy==2.3.3
+scipy==1.16.2
+h5py==3.14.0
+matplotlib==3.10.6
+pandas==2.3.2
+
+# FastEMRIWaveforms (FEW), from the mode-indices-analysis branch of the fork used for this work.
+# It builds C++/Cython extensions: install into a conda environment with a C++ compiler, cmake,
+# ninja and liblapacke (see README.md), then run `few_files fetch` to download its data files.
+fastemriwaveforms @ git+https://github.com/briansheridan00/FastEMRIWaveforms.git@mode-indices-analysis
+
+# Optional: GPU backend for Waveforms/waveform_sweep_over_parameters.py (match your CUDA version)
+# fastemriwaveforms-cuda12x
+# cupy-cuda12x

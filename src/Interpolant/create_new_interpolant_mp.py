@@ -1,3 +1,15 @@
+### === p0 interpolant: grid generation (parallel) ===
+# Builds the 4D grid of initial semi-latus rectum p0 over (log10 m1, log10 m2, a, e0) giving an
+# inspiral of fixed duration T, one worker task per fixed (m1, m2) slice. Failed points in the
+# extreme (high a, high e0) corner are patched by nearest-neighbour filling per 2D slice.
+#
+# Configuration: src/ConfigFiles/configuration_interpolant.toml
+# Output: src/OutputResults/InterpolantResults/<save_file_name>.h5 (+ log)
+#
+# Usage:
+#   python src/Interpolant/create_new_interpolant_mp.py [NCPUS]
+#   (NCPUS: explicit argument > SLURM_CPUS_PER_TASK > 1)
+
 from datetime import datetime
 from pathlib import Path
 import tomllib
@@ -41,7 +53,7 @@ CONFIG_DIR = PROJECT_ROOT / "src" / "ConfigFiles"
 config_path = CONFIG_DIR / "configuration_interpolant.toml"
 
 # Define output directories and ensure they exist
-RESULTS_DIR = PROJECT_ROOT / "ResultsData" / "InterpolantResults"
+RESULTS_DIR = PROJECT_ROOT / "src" / "OutputResults" / "InterpolantResults"
 RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 
 # Only the imports required by the grid-generation workers live at module
@@ -130,7 +142,7 @@ if __name__ == "__main__":
     # Define log file output
     log_file_path = RESULTS_DIR / f"generation_output_log_{save_file_name}.txt"
 
-    # Redirect all print outputs to file in the ResultsData directory
+    # Redirect all print outputs to file in the src/OutputResults directory
     sys.stdout = DualLogger(log_file_path)
 
     # Import Few and print information
@@ -165,7 +177,7 @@ if __name__ == "__main__":
 
     interpolant_method = config["interpolant_method"]
 
-    # Build output destinations within ResultsData/InterpolantResults
+    # Build output destinations within src/OutputResults/InterpolantResults
     save_file_path = RESULTS_DIR / f"{save_file_name}.h5"
 
     # =============================================================

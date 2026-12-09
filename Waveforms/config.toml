@@ -1,0 +1,58 @@
+# ===========================================================================================
+# Waveforms configuration
+# Paths are relative to the project root (EMRI-Mode-Analysis/) unless absolute.
+# Read by Waveforms/config.py (waveform data file, effective SNR settings) and the scripts.
+# ===========================================================================================
+
+[output]
+# Text results -> <root_dir>/WaveformDataAnalysis; figures -> <figures_dir>/WaveformDataAnalysis
+# and <figures_dir>/ModalFrequencies. Empty -> the defaults below.
+root_dir = "Data/waveform_results"
+figures_dir = "Data/Figures/Waveforms"
+# Existing files (figures, caches, text results, saved data) are never overwritten unless this
+# is true; with false, existing files are kept and a note is printed.
+overwrite = false
+
+
+# -------------------------------------------------------------------------------------------
+# Waveform data file: written by waveform_sweep_over_parameters.py, read by
+# waveform_data_analysis.py and plot_effective_vs_full_snr.py
+# -------------------------------------------------------------------------------------------
+[waveform_snr_runs]
+# HDF5 file with the waveform SNR / mismatch runs (random samples, several taper cycle
+# counts and power thresholds). Priority (when reading): --data-file on the command line,
+# then data_file, then Data/waveform_data/<data_file_name>. The sweep writes to the same file.
+data_file = ""                                       # Full path (optional)
+data_file_name = "waveform_sweep_results_taper_random_v3.h5"  # File name inside Data/waveform_data/ (v3: includes kappa = 0)
+# Taper cycles (values of the file's taper_cycles dataset; -1 = no taper)
+taper_cycles = 2               # SNR selections, mismatch at kappa = 0, retained modes
+plot_taper_cycles = [2]        # one figure per value for the per-taper plots, e.g. [-1, 2]
+# Effective SNR (mode-power proxy) stored in the same file for the same samples, compared with
+# the waveform SNR of the same mode set at taper_cycles. Shape (n_samples,) or (n_samples, n_taper).
+effective_snr_dataset = "snr_eff_full"         # all modes          vs snr_full_by_taper
+effective_snr_10_55_dataset = "snr_eff_10_55"  # l <= 10, |n| <= 55 vs snr_10_55_by_taper
+snr_comparison_color_param = "a"   # colour of the SNR comparison: a, e0, p0, theta, m1 or m2
+
+# -------------------------------------------------------------------------------------------
+# waveform_sweep_over_parameters.py
+# -------------------------------------------------------------------------------------------
+[waveform_sweep]
+# Also compute the effective SNR (loads a second copy of the amplitude data: more RAM). Saves
+# snr_eff_full (all modes) and snr_eff_10_55 (l <= 10, |n| <= 55) to the waveform data file.
+calculate_eff_snr = false
+eff_snr_amplitude_file = ""   # Empty -> FEW's default file (the one the waveform generator loads)
+eff_snr_distance_gpc = 1.0    # Luminosity distance [Gpc] (the waveforms use dist = 1 Gpc)
+
+[p0_solver]
+# p0 solver failure region over (a, e0) (ParameterSweepAnalysis/p0_solver.py), hatched on the
+# SNR-ratio contours. Empty -> Data/p0_solver/failed_mask_results.npy; missing file -> no hatching.
+failed_mask_file = ""
+
+
+# -------------------------------------------------------------------------------------------
+# modal_frequencies.py (FEW waveform generation)
+# -------------------------------------------------------------------------------------------
+[few]
+waveform_generator = "FastKerrEccentricEquatorialFluxExtended"
+amplitude_file = "ZNAmps_l18_m18_n256_DS2Outer_v1.h5"   # FEW amplitude data file (FEW file manager)
+noise_file = "LPA.txt"                                   # LISA ASD file (FEW file manager)

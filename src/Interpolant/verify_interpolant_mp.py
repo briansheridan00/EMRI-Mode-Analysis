@@ -1,3 +1,13 @@
+### === p0 interpolant: cross-validation (parallel) ===
+# Draws random test points over (log10 m1, log10 m2, a, e0), computes the true p0 and inspiral
+# durations with FEW and compares them with the interpolant (absolute / relative errors).
+#
+# Configuration: src/ConfigFiles/configuration_interpolant.toml
+# Output: src/OutputResults/InterpolantResults/<save_file_name>_verification.h5 (+ log)
+#
+# Usage:
+#   python src/Interpolant/verify_interpolant_mp.py [NCPUS]
+
 from datetime import datetime
 from pathlib import Path
 import tomllib
@@ -39,7 +49,7 @@ CONFIG_DIR = PROJECT_ROOT / "src" / "ConfigFiles"
 config_path = CONFIG_DIR / "configuration_interpolant.toml"
 
 # Define output directories and ensure they exist
-RESULTS_DIR = PROJECT_ROOT / "ResultsData" / "InterpolantResults"
+RESULTS_DIR = PROJECT_ROOT / "src" / "OutputResults" / "InterpolantResults"
 RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 
 # Only the imports required by the workers live at module level: under the
@@ -117,7 +127,7 @@ if __name__ == "__main__":
     # Define log file output
     log_file_path = RESULTS_DIR / f"verification_output_log_{save_file_name}.txt"   
 
-    # Redirect all print outputs to file in the ResultsData directory
+    # Redirect all print outputs to file in the src/OutputResults directory
     sys.stdout = DualLogger(log_file_path)
 
     # Import Few and print information

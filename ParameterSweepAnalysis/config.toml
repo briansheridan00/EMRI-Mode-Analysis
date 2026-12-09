@@ -1,0 +1,83 @@
+# ===========================================================================================
+# ParameterSweepAnalysis configuration
+# Paths are relative to the project root (EMRI-Mode-Analysis/) unless absolute.
+# Data-file entries left empty fall back to the files in the Data/ folder (see each section).
+# Read by ParameterSweepAnalysis/config.py, which every script in this folder imports.
+# ===========================================================================================
+
+[output]
+# Results computed from the new mode set sweep (caches, text results, new mode set) are kept
+# apart from the sweep data itself: each script writes into a sub-folder of root_dir, and its
+# figures into a sub-folder of figures_dir.
+root_dir = "Data/new_mode_set_results"
+figures_dir = "Data/Figures/ParameterSweepAnalysis"
+# Existing files (figures, caches, text results, saved data) are never overwritten unless this
+# is true; with false, existing files are kept and a note is printed.
+overwrite = false
+
+
+# -------------------------------------------------------------------------------------------
+# 1. Extended mode set results -> input of creating_containment_mask.py
+# Parameter-sweep results (src/SearchCode/parameter_sweep.py) computed over the EXTENDED mode
+# set. The modes they select (down to the accuracy targets below) define the new mode set.
+# -------------------------------------------------------------------------------------------
+[extended_mode_set]
+# Empty -> Data/extended-mode-set-sweep/extended_mode_sweep_region{1..5}.h5
+sweep_files = []
+section_name = "exploratory"
+
+
+# -------------------------------------------------------------------------------------------
+# 2. New mode set (containment modes)
+# Written by creating_containment_mask.py and read by every other script in this folder.
+# To use a new mode set that has already been made, point these at the saved files and do
+# not re-run creating_containment_mask.py.
+#   mask_file  : boolean mask over modes_file (True = mode in the new mode set)
+#   modes_file : the extended reference mode list, [l, m, k, n] rows
+# -------------------------------------------------------------------------------------------
+[new_mode_set]
+# Empty -> Data/new_mode_set_results/global_merged_union_mask.npy and Data/new_mode_set_results/full_modes_list.npy
+mask_file = ""
+modes_file = ""
+# creating_containment_mask.py refuses to overwrite existing files unless this is true
+overwrite = false
+
+# Construction settings (creating_containment_mask.py)
+target_threshold_flat = 1e-5         # Smallest power threshold included (flat PSD)
+target_distance_lisa_snr_gpc = 0.25  # Smallest luminosity distance [Gpc] included (LISA_SNR PSD)
+# After filling the n gaps of each (l, m, k) group, add this many n modes below n_min and
+# above n_max as a buffer (only modes that exist in the extended mode set can be added).
+n_buffer = 2
+
+
+# -------------------------------------------------------------------------------------------
+# 3. New mode set results -> input of the analysis / plotting scripts
+# Parameter-sweep results (one file per region of parameter space) computed over the new
+# mode set; the samples are split into an "exploratory" and a "validation" section.
+# -------------------------------------------------------------------------------------------
+[new_mode_set_results]
+# Empty -> Data/new-mode-set-sweep/paper_results_region{1..5}.h5
+sweep_files = []
+exploratory_section = "exploratory"
+validation_section = "validation"
+
+
+# -------------------------------------------------------------------------------------------
+# 4. p0 solver failure region (p0_solver.py writes it; used to hatch (a, e0) panels)
+# If the file is missing the hatching is skipped.
+# -------------------------------------------------------------------------------------------
+[p0_solver]
+# Empty -> Data/p0_solver/failed_mask_results.npy
+failed_mask_file = ""
+# (a, e0) grid of the mask (linspace(min, max, n)); must match the saved mask
+a_min = 0.0
+a_max = 0.998
+n_a = 50
+e0_min = 0.0
+e0_max = 0.8
+n_e0 = 50
+# Fixed trajectory parameters of the grid search
+m1 = 1e7
+m2 = 10.0
+xI0 = 1.0
+T_target = 0.1  # Inspiral duration [yr]

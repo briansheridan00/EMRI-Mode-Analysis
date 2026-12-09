@@ -5,7 +5,7 @@
 # curves) rather than the full per-sample power/mode arrays.
 
 # --- File information ---
-save_file_name = "sweep_results_v3"                 # Output HDF5 file name (in ~/ResultsData/SearchResults/).
+save_file_name = "sweep_results_v3"                 # Output HDF5 file name (in ~/src/OutputResults/SearchResults/).
 samples_file_name = "saved_parameter_samples_v2"    # Input samples HDF5 (from script_sample_generation.py).
 author_list = "Brian Sheridan; Zachary Nasipak"  # Author names.
 description = "Aggregated EMRI mode-selection parameter sweep."  # File description metadata.
@@ -20,8 +20,9 @@ file_sections = []                               # Empty = sweep every section p
 threshold_list = [1e-7, 1e-6, 1e-5, 1e-4, 1e-3, 1e-2, 5e-2, 1e-1]  # Cumulative-power and SNR filter thresholds. 
 SNR_distances =  [0.01, 0.10, 0.25, 0.50, 0.75, 1.00, 2.00, 3.00, 5.00]  # Distances in Gpc for "LISA_SNR" filtering. 
 PSD_curve = "all"                                # Options: "flat", "LISA", "LISA_SNR" or "all". 
+number_free_parameters = 10                      # D in the indistinguishability criterion epsilon = D / (2 * SNR^2) ("LISA_SNR"),
+                                                 # with SNR the two-polarisation effective SNR.
 min_l_tail = 12                                  # Toggle for minimum l-index to fit tail alpha decay.
-amplitudes_gen_method = "custom"                 # Options: "custom" or "mode_selector_amps".
 aggregate_bool = true                            # Aggregate +/- m modes (keep true).
 
 # --- Physics / trajectory settings --- 

@@ -1,14 +1,46 @@
-### EMRI Mode Analysis with FEW and Parameter Search Modal Bounds 
+# EMRI Mode Analysis
 
-This directory serves as a collection of code to perform a parameter search on the modal bounds of the FEW EMRI waveform generator. 
+Code for the analysis of which harmonic modes $(l, m, k, n)$ of the FastEMRIWaveforms (FEW)
+Kerr eccentric equatorial waveform model are needed across the EMRI parameter space.
 
-The root directory holds the main script to run the parameter search, `~/main_file.py`. This file can be run with a variety of different input conditions, found in the configuration file at `~/src/ConfigFiles/configuration.toml`. 
+## Folders
 
-Results from the interpolant generation, the parameter sample generation, and the parameter search procedure are saved in `~/ResultsData/`. Specifically, the interpolant points are saved at `~/ResultsData/InterpolantResults/saved_interpolant.h5`, while the parameter search results are saved at `~/ResultsData/SearchResults/`.
+| Folder | What it does |
+|---|---|
+| `src/` | Core code: the $p_0$ interpolant, parameter sample generation, the (HPC) parameter sweep with mode selection, and shared analysis/plotting functions. |
+| `CurrentModeSpace/` | Which modes of the current FEW mode space are selected over parameter space. |
+| `ParameterSweepAnalysis/` | Builds the new mode set from the parameter sweep and makes the mode occurrence, coverage and validation figures. |
+| `Waveforms/` | Full waveform runs: SNRs and mismatches of the new vs old mode sets, and modal frequency plots. |
+| `AmplitudeInterpolation/` | Error analysis of the interpolated mode amplitudes. |
 
-The configuration files are found in `~/src/ConfigFiles/`, as previously mentioned. There are specifically three configuration files, namely `~/src/ConfigFiles/configuration.toml`, `~/src/ConfigFiles/configuration_parameter_generation.toml` and `~/src/ConfigFiles/configuration_interpolant.toml`. The first sets the toggling for the parameter search procedure for the main file in the root of the directory, the second sets the toggling for the generation of parameter samples, while the last one asserts the conditions for the interpolant generation. 
+Each folder has its own `README.md` and (for the analysis folders) a `config.toml`.
 
-A file containing all of the necessary import packages is available at `~/src/imports_file.py` and is loaded into each of the necessary files which require packages, including the main file. 
+## Workflow
 
+1. `src/Interpolant/`: build the $p_0$ interpolant.
+2. `src/SearchCode/`: generate parameter samples, then run the parameter sweep (HPC).
+3. `ParameterSweepAnalysis/`: build the new mode set and make the figures.
+4. `Waveforms/`, `CurrentModeSpace/`: waveform comparisons and the current mode space.
 
-  
+## Data
+
+Data: [tbd]
+
+Input data and results live in `Data/` (not in the repository). Each analysis folder's
+`config.toml` sets the file locations, with defaults inside `Data/`. Figures are saved to
+`Data/Figures/<folder>/`. Existing files are never overwritten unless `overwrite = true` in
+the folder's `config.toml`.
+
+## Installation
+
+Python >= 3.11. FEW is installed from the `mode-indices-analysis` branch of
+https://github.com/briansheridan00/FastEMRIWaveforms:
+
+```bash
+conda create -n few-env -c conda-forge python=3.12 pip cxx-compiler cmake ninja liblapacke
+conda activate few-env
+pip install -r requirements.txt
+few_files fetch    # download FEW's data files
+```
+
+Run every script from the project root, e.g. `python ParameterSweepAnalysis/further_plotting.py`.

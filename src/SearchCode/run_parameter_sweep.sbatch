@@ -14,15 +14,15 @@
 #
 # The worker count is taken from SLURM_CPUS_PER_TASK automatically, so no
 # argument is needed. All configuration comes from
-# src/ConfigFiles/configuration.toml; outputs land in ResultsData/SearchResults/.
+# src/ConfigFiles/configuration.toml; outputs land in src/OutputResults/SearchResults/.
 #
 # PREREQUISITE: the samples file (config: samples_file_name) must already exist in
-# ResultsData/SearchResults/. Generate it first with script_sample_generation.py,
+# src/OutputResults/SearchResults/. Generate it first with script_sample_generation.py,
 # which in turn needs the p0 interpolant (see ../Interpolant/README.md).
 #
-# --mem=0 requests all memory on the node: each worker builds its own FEW
-# amplitude module, so memory scales with cpus-per-task. Lower it to a concrete
-# value if sharing the node.
+# Memory is requested per CPU (--mem-per-cpu): each worker builds its own FEW
+# amplitude module, so memory scales with cpus-per-task. Adjust it to the
+# cluster and problem size.
 #
 # Submit from this directory (so the relative logs/ path resolves):
 #   mkdir -p logs && sbatch run_parameter_sweep.sbatch

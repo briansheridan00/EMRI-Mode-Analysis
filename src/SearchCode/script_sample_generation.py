@@ -1,4 +1,13 @@
-# === Script to generate samples using configuration file and sampling functions ===  
+### === Script to generate the parameter samples ===
+# Generates the parameter samples for each file section ("exploratory", "validation") with
+# the functions in sample_generation.py, converts dp0 to p0 with the p0 interpolant
+# (p0_manipulation.py) and saves them, with scatter plots of their distributions.
+#
+# Configuration: src/ConfigFiles/configuration_parameter_generation.toml
+# Output: src/OutputResults/SearchResults/<samples file>.h5 (+ log and plots)
+#
+# Usage:
+#   python src/SearchCode/script_sample_generation.py
 
 from pathlib import Path
 import tomllib  
@@ -38,7 +47,7 @@ if str(PROJECT_ROOT) not in sys.path:
 CONFIG_DIR = PROJECT_ROOT / "src" / "ConfigFiles"
 config_path = CONFIG_DIR / "configuration_parameter_generation.toml"
 
-RESULTS_DIR = PROJECT_ROOT / "ResultsData" / "SearchResults"
+RESULTS_DIR = PROJECT_ROOT / "src" / "OutputResults" / "SearchResults"
 RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 
 # Load configuration safely
@@ -61,12 +70,11 @@ if str(PROJECT_ROOT.parent) not in sys.path:
 
 sys.path.append(Path(str(PROJECT_ROOT), "src"))
     
-from src.imports_file import *  
-from src.AnalysisCode.plotting_functions import * 
-from src.SearchCode.sample_generation import * 
-from src.SearchCode.p0_manipulation import * 
-from src.SearchCode.trajectory_analysis import * 
-from src.SearchCode.file_utils import * 
+from few.trajectory.inspiral import EMRIInspiral
+from few.trajectory.ode.flux import KerrEccEqFlux
+from src.AnalysisCode.plotting_functions import plot_parameter_grid
+from src.SearchCode.sample_generation import produce_samples_from_parameters
+from src.SearchCode.p0_manipulation import update_sample_p0
 
 # Extract configuration contents 
 save_file_path = RESULTS_DIR / f"{save_file_name}.h5"
@@ -118,7 +126,7 @@ if len(exploratory_sample_locations) != len(exploratory_location_split_ratios):
 extremal_vals = np.array(config["extremal_vals"])
 
 interpolation_file_name = config["interpolation_file_name"]
-interpo_loc = PROJECT_ROOT / "ResultsData" / "InterpolantResults" / f"{interpolation_file_name}.h5" 
+interpo_loc = PROJECT_ROOT / "src" / "OutputResults" / "InterpolantResults" / f"{interpolation_file_name}.h5" 
 interpo_method = config["interpo_method"]
 
 seed_number = config["seed_number"] 

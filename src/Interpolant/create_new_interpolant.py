@@ -1,3 +1,16 @@
+### === p0 interpolant: serial pipeline ===
+# Original serial version of the interpolant pipeline (all three stages in one script):
+# builds the 4D grid of initial semi-latus rectum p0 over (log10 m1, log10 m2, a, e0) giving an
+# inspiral of fixed duration T, checks it against random test points, and plots contours.
+# The parallel scripts (create_new_interpolant_mp.py, verify_interpolant_mp.py,
+# plot_interpolant_checks.py) do the same stages separately.
+#
+# Configuration: src/ConfigFiles/configuration_interpolant.toml
+# Output: src/OutputResults/InterpolantResults/<save_file_name>.h5 (+ log and contour plot)
+#
+# Usage:
+#   python src/Interpolant/create_new_interpolant.py
+
 from datetime import datetime
 from pathlib import Path 
 import tomllib  
@@ -40,7 +53,7 @@ CONFIG_DIR = PROJECT_ROOT / "src" / "ConfigFiles"
 config_path = CONFIG_DIR / "configuration_interpolant.toml"
 
 # Define output directories and ensure they exist
-RESULTS_DIR = PROJECT_ROOT / "ResultsData" / "InterpolantResults"
+RESULTS_DIR = PROJECT_ROOT / "src" / "OutputResults" / "InterpolantResults"
 RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 
 # ============================================================= 
@@ -54,7 +67,7 @@ save_file_name = config["save_file_name"]
 
 # Define log file output 
 log_file_path = RESULTS_DIR / f"generation_output_log_{save_file_name}.txt"
-# Redirect all print outputs to file in the ResultsData directory
+# Redirect all print outputs to file in the src/OutputResults directory
 sys.stdout = DualLogger(log_file_path)
 
 
@@ -67,7 +80,9 @@ print(rf"Few module location: {few.__file__}")
 if str(PROJECT_ROOT.parent) not in sys.path:
     sys.path.append(str(PROJECT_ROOT.parent))
     
-from src.imports_file import * 
+from few.trajectory.inspiral import EMRIInspiral
+from few.trajectory.ode.flux import KerrEccEqFlux
+from few.utils.utility import get_p_at_t
 
 # =============================================================
 
@@ -98,7 +113,7 @@ global_target_T_value = config["global_target_T_value"]
 testing_points_number = config.get("number_of_testing_points", 15)
 interpolant_method = config["interpolant_method"] 
 
-# Build output destinations within ResultsData/InterpolantResults
+# Build output destinations within src/OutputResults/InterpolantResults
 save_file_path = RESULTS_DIR / f"{save_file_name}.h5"
 save_image_path = RESULTS_DIR / f"interpolated_values_plot_{save_file_name}.png"
 contour_grids_shape = config["contour_grids_shape"]

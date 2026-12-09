@@ -11,10 +11,14 @@ __pycache__/
 Notebooks/*
 .ipynb_checkpoints/
 
-# Generated results (keep per-dir READMEs tracked)
-ResultsData/**/*.h5
-ResultsData/**/*.png
-ResultsData/**/*_log.txt
+# Old generated results 
+/ResultsData 
+
+# Outputs of the src pipelines (interpolant, samples, sweep results)
+/src/OutputResults/
+
+# Data container
+/Data 
 
 ### Testing Material 
 /TestNotebooks
@@ -26,3 +30,12 @@ logs/
 
 # macOS
 .DS_Store
+
+# Basic examples folder 
+/Examples/
+
+# Older imports file (moved to Rough/)
+src/imports_file.py
+
+# Rough work 
+Rough/ 

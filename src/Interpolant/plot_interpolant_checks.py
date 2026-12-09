@@ -1,3 +1,13 @@
+### === p0 interpolant: contour plots ===
+# Loads the saved interpolant (and the verification summary, if present) and plots p0 over
+# (a, e0) for a grid of (m1, m2) values.
+#
+# Configuration: src/ConfigFiles/configuration_interpolant.toml
+# Output: src/OutputResults/InterpolantResults/interpolated_values_plot.png (+ log)
+#
+# Usage:
+#   python src/Interpolant/plot_interpolant_checks.py
+
 from pathlib import Path
 import tomllib
 import sys
@@ -37,7 +47,7 @@ CONFIG_DIR = PROJECT_ROOT / "src" / "ConfigFiles"
 config_path = CONFIG_DIR / "configuration_interpolant.toml"
 
 # Define output directories and ensure they exist
-RESULTS_DIR = PROJECT_ROOT / "ResultsData" / "InterpolantResults"
+RESULTS_DIR = PROJECT_ROOT / "src" / "OutputResults" / "InterpolantResults"
 RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 
 # =============================================================
@@ -54,7 +64,7 @@ if __name__ == "__main__":
     # Define log file output
     log_file_path = RESULTS_DIR / f"plotting_output_log_{save_file_name}.txt"
 
-    # Redirect all print outputs to file in the ResultsData directory
+    # Redirect all print outputs to file in the src/OutputResults directory
     sys.stdout = DualLogger(log_file_path)
 
     interpolant_method = config["interpolant_method"]

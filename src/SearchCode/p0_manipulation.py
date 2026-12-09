@@ -1,4 +1,8 @@
-### === Functions to perform parameter search ===   
+### === Initial semi-latus rectum p0 of the parameter samples ===
+# build_4d_interpolant(): reconstructs the p0 interpolant over (log10 m1, log10 m2, a, e0)
+# from the saved interpolant file (src/Interpolant). get_p0_min_bounds(): compares it with the
+# minimum p0 allowed by the trajectory module. update_sample_p0(): turns the dp0 column of a
+# sample array into p0 = p0_base + dp0.
 
 from pathlib import Path
 import tomllib  
@@ -19,7 +23,6 @@ import few
 print(rf"Few version: {few.__version__}")
 print(rf"Few module location: {few.__file__}") 
     
-from src.imports_file import * 
 
 
 # Function to open up interpolant file and rebuild information. 

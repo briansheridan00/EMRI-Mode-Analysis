@@ -1,4 +1,8 @@
 ### === Trajectory generation, analysis, and mode selection functions ===
+# Core of the parameter sweep: for one parameter point [a, e0, p0, theta, m1, m2], computes the
+# inspiral (FEW), the Teukolsky amplitudes and spherical harmonics along it, the integrated
+# power of every mode (flat or LISA PSD weighting; parameters_to_powers()) and the modes
+# selected at each power threshold / luminosity distance (selection_from_parameters()).
 
 from pathlib import Path
 import tomllib  
@@ -20,7 +24,8 @@ print(rf"Few module location: {few.__file__}")
 
 from few.utils.modeselector import ModeSelector
 
-from src.imports_file import * 
+from few import get_file_manager
+from few.summation.interpolatedmodesum import CubicSplineInterpolant
 
 from few.utils.constants import GM_SUN
 from few.utils.constants import PARSEC
@@ -124,8 +129,6 @@ def parameters_to_powers(
     PSD_curve = "flat",       # Options: "flat" or "LISA". 
     sensitivity_function = None, 
     T_duration_pad = 10.0,    # Define long inspiral duration to pad values to reach merger (given arbitrary p0).     
-    amplitudes_gen_method = "custom", # Options are: "custom", or "mode_selector_amps"
-    amplitudes_gen_mode_selector_module = None, # Instantiate with: ModeSelector(amp_module, ylm_generator=ylm_gen, force_backend="cpu") 
     aggregate_bool = True, 
     verbose = False, 
 ): 
@@ -142,31 +145,10 @@ def parameters_to_powers(
               +f"-> equivalently  {traj_inspiral_time_seconds} seconds. \n" 
               ) 
         
-    valid_methods = {"custom", "mode_selector_amps"}
-    if amplitudes_gen_method not in valid_methods:
-        raise ValueError(f"Invalid amplitudes_method '{amplitudes_gen_method}'. Expected one of {valid_methods}")   
-
-    if amplitudes_gen_method == "mode_selector_amps" and amplitudes_gen_mode_selector_module is None: 
-        raise ValueError(
-            f"No instantiated mode selector module provided. Please pass instantiated version using: \n"
-            +f"mode_selector_module = ModeSelector(amp_module, ylm_generator=ylm_gen, force_backend='cpu') \n" 
-            +f"or similar.\n" 
-            ) 
-
     # Amplitude and harmonic evaluation 
-    if amplitudes_gen_method == "mode_selector_amps":  
-        (teuk_amps, ylms_out, lmodes_all, mmodes_all, kmodes_all, nmodes_all) = amplitudes_gen_mode_selector_module(
-            t, a, p, e, xI, 
-            theta, phi, 
-            mode_selection="all"
-            ) 
-        modes_stacked = xp.array([ lmodes_all, mmodes_all, kmodes_all, nmodes_all, ]).T 
-    elif amplitudes_gen_method == "custom":        
-        teuk_amps, ylms_out, modes_stacked = amplitudes_custom(
-            a, p, e, xI, theta, phi, amplitude_generator, harmonics_generator
-            ) 
-    else:
-        raise ValueError(f"Amplitude generation method not recognised") 
+    teuk_amps, ylms_out, modes_stacked = amplitudes_custom(
+        a, p, e, xI, theta, phi, amplitude_generator, harmonics_generator
+        ) 
 
     # Integrated power evaluation 
     power_input_data = ( teuk_amps, ylms_out, modes_stacked ) 
@@ -214,7 +196,7 @@ def parameters_to_powers(
 
 
 # Function to calculate required mismatch. 
-def compute_indistinguishability_epsilon(total_snr2_1gpc, dist_gpc, num_params=5):
+def compute_indistinguishability_epsilon(total_snr2_1gpc, dist_gpc, num_params=10):
     """ Compute mismatch target epsilon and cap at 1.0. """ 
     total_snr2_1gpc = np.asarray(total_snr2_1gpc)
     dist_gpc = np.asarray(dist_gpc) 
@@ -240,7 +222,7 @@ def mode_selector_th(
     snr_distances=None,  # Single float/array of distances (Gpc), or None
     m1_mass=1e6,
     m2_mass=10.0,
-    num_params=5,  # Default number of parameters
+    num_params=10,  # Number of free parameters D (set by number_free_parameters in configuration.toml)
     min_snr_floor=0.0,
     output_cutoff_power=False,  # Toggle to output the power of the last selected mode
 ):
@@ -330,7 +312,8 @@ def mode_selector_th(
     if not use_distances:
         masks, cutoff_p = _apply_cum_power_thresholds(p_valid, valid_indices, total_power_full, power_thresh_arr)
     else:
-        SNR_CONVERSION_1GPC = (m1_mass * m2_mass) / (m1_mass + m2_mass) * GM_SUN / (1e9 * PARSEC * (SPEED_OF_LIGHT**2))
+        # sqrt(2): two-polarisation effective SNR (rho^2 = <h+|h+> + <hx|hx> ~ 2 x the single-polarisation mode-power sum)
+        SNR_CONVERSION_1GPC = np.sqrt(2) * (m1_mass * m2_mass) / (m1_mass + m2_mass) * GM_SUN / (1e9 * PARSEC * (SPEED_OF_LIGHT**2))
         total_snr2_1gpc = ( total_power_full * (SNR_CONVERSION_1GPC ** 2) ) 
 
         eps_list = [
@@ -364,15 +347,13 @@ def selection_from_parameters(
     harmonics_generator,  # Spherical harmonics module
     threshold_list=[1e-7, 1e-6, 1e-5, 1e-4, 1e-3, 1e-2],  # Threshold list
     snr_distances=None,  # Distances in Gpc. If None, falls back to threshold_list in mode_selector_th
-    num_params=5,  # Number of intrinsic/extrinsic parameters
+    num_params=10,  # Number of free parameters D (set by number_free_parameters in configuration.toml)
     min_l_tail=12,  # Toggle for min l to fit tail alpha decay
     phi=np.pi / 2.0,
     xI0=1.0,  # Fixed parameters
     T_duration_pad=10.0,  # Padding duration
     PSD_curve="all",  # Options: "flat", "LISA", "LISA_SNR" or "all"
     sensitivity_function=None,  # LISA PSD spline/interpolant
-    amplitudes_gen_method="custom",  # Options: "mode_selector_amps" or "custom"
-    amplitudes_gen_mode_selector_module=None,
     aggregate_bool=True,  # Combine positive/negative m modes
     include_refined_results=True,
     verbose=False,
@@ -442,7 +423,7 @@ def selection_from_parameters(
             trajectory_module, amplitude_generator, harmonics_generator,
             phi, xI0, psd_opt,
             sensitivity_function, T_duration_pad,
-            amplitudes_gen_method, amplitudes_gen_mode_selector_module, aggregate_bool, verbose,
+            aggregate_bool, verbose,
         )
 
         selected_modes_temp, cutoff_powers_temp = mode_selector_th( 
@@ -535,7 +516,8 @@ def selection_from_parameters(
 
             # --- b) SNR Calculations Across Distances (if snr_distances is supplied) ---
             if psd_option in ("LISA", "LISA_SNR") and snr_distances is not None:
-                SNR_CONVERSION_1GPC = (m1 * m2) / (m1 + m2) * GM_SUN / (1e9 * PARSEC * (SPEED_OF_LIGHT**2))
+                # sqrt(2): two-polarisation effective SNR (rho^2 = <h+|h+> + <hx|hx> ~ 2 x the single-polarisation mode-power sum)
+                SNR_CONVERSION_1GPC = np.sqrt(2) * (m1 * m2) / (m1 + m2) * GM_SUN / (1e9 * PARSEC * (SPEED_OF_LIGHT**2))
                 dist_arr = results_dictionary["snr_distances_gpc"]
                 total_snr2_1gpc = total_power * (SNR_CONVERSION_1GPC ** 2)
 

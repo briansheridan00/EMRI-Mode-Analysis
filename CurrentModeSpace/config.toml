@@ -1,0 +1,22 @@
+# ===========================================================================================
+# CurrentModeSpace configuration
+# Paths are relative to the project root (EMRI-Mode-Analysis/) unless absolute.
+# Read by run_current_mode_space.py.
+# ===========================================================================================
+
+[data]
+# Saved data files. Any file that is missing is generated with FEW (and saved here).
+# Empty -> the same file names in Data/current-mode-space-results/
+sweep_file = "Data/current-mode-space-results/parameter_sweeps.h5"                     # Mode-space sweeps over a and e0
+samples_file = "Data/current-mode-space-results/CurrentSpaceModalInclusionSamples.h5"  # Random (a, e0, dp0, theta) samples
+
+[output]
+figures_dir = "Data/Figures/CurrentModeSpace"  # Empty -> this default
+# Existing files (figures, caches, text results, saved data) are never overwritten unless this
+# is true; with false, existing files are kept and a note is printed.
+overwrite = false
+
+[few]
+# Amplitude data file of the current (KerrEccEq) mode space. Empty -> FEW's default file.
+amplitude_file = ""
+log_level = "info"

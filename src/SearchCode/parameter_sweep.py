@@ -40,7 +40,7 @@ for _p in (str(PROJECT_ROOT), str(PROJECT_ROOT.parent)):
 CONFIG_DIR = PROJECT_ROOT / "src" / "ConfigFiles"
 config_path = CONFIG_DIR / "configuration.toml"
 
-RESULTS_DIR = PROJECT_ROOT / "ResultsData" / "SearchResults"
+RESULTS_DIR = PROJECT_ROOT / "src" / "OutputResults" / "SearchResults"
 RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 
 SAMPLES_DIR = RESULTS_DIR  # samples file lives alongside sweep output
@@ -64,9 +64,19 @@ class DualLogger:
 
 # The heavy analysis entry point, sensitivity curve, and the in-memory reducer.
 # Imported at module level so both the parent and every spawned worker share them.
+from scipy.interpolate import CubicSpline
+import few
+from few import get_file_manager
 from src.SearchCode.trajectory_analysis import selection_from_parameters
 from src.SearchCode.file_utils import SweepAggregator
-from src.imports_file import get_sensitivity
+
+# FEW configuration: log level "info"
+few.get_config_setter(reset=True).set_log_level("info")
+
+# LISA sensitivity curve S_n(f): FEW's LPA.txt ASD, squared, as a cubic spline
+_lpa_data = np.loadtxt(get_file_manager().get_file("LPA.txt"), skiprows=1)
+_lpa_data[:, 1] = _lpa_data[:, 1] ** 2
+get_sensitivity = CubicSpline(*_lpa_data.T)
 
 
 # ==================== WORKER MACHINERY ====================
@@ -151,12 +161,12 @@ def process_chunk(args):
                 _traj, _amp, _ylm,
                 threshold_list=params["threshold_list"],
                 snr_distances=params.get("SNR_distances", None), 
+                num_params=params["number_free_parameters"],
                 min_l_tail=params["min_l_tail"], 
                 phi=params["phi"], xI0=params["xI0"],
                 T_duration_pad=params["T_duration_pad"],
                 PSD_curve=psd_curve,
                 sensitivity_function=get_sensitivity,
-                amplitudes_gen_method=params["amplitudes_gen_method"],
                 aggregate_bool=params["aggregate_bool"],
                 include_refined_results=True,
                 verbose=params["verbose_bool"],
@@ -226,7 +236,6 @@ if __name__ == "__main__":
     sweep_params = {
         "threshold_list": list(config["threshold_list"]),
         "PSD_curve": PSD_curve,
-        "amplitudes_gen_method": config["amplitudes_gen_method"],
         "aggregate_bool": config["aggregate_bool"],
         "SNR_distances": config["SNR_distances"],
         "T_duration_pad": config["T_duration_pad"],
@@ -234,6 +243,7 @@ if __name__ == "__main__":
         "xI0": config["xI0"],
         "verbose_bool": config["verbose_bool"],
         "min_l_tail": config["min_l_tail"], 
+        "number_free_parameters": config.get("number_free_parameters", 10),  # D; defaults to 10 if absent from config
     }
     psd_keys = ["flat", "LISA", "LISA_SNR"] if PSD_curve == "all" else [PSD_curve] 
 
@@ -308,6 +318,7 @@ if __name__ == "__main__":
                 "PSD_curve": PSD_curve,
                 "threshold_list": sweep_params["threshold_list"],
                 "SNR_distances": sweep_params["SNR_distances"],
+                "number_free_parameters": sweep_params["number_free_parameters"],
                 "T_duration_pad": sweep_params["T_duration_pad"],
                 **({"creation_time": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime())}
                    if config["include_date_time"] else {}),

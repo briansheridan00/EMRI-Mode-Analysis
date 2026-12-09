@@ -1,4 +1,7 @@
-### === Functions to perform parameter search ===   
+### === Parameter sample generation ===
+# Functions to draw parameter samples: uniform samples, transformed to (min, max) bounds and
+# skewed towards either bound (V = U^beta), produced in the bulk of parameter space and/or on
+# its boundary (produce_samples_from_parameters()).
 
 from pathlib import Path
 import tomllib  
@@ -19,7 +22,6 @@ import few
 print(rf"Few version: {few.__version__}")
 print(rf"Few module location: {few.__file__}") 
     
-from src.imports_file import * 
 
 
 

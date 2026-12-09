@@ -16,7 +16,7 @@
 # Both mp scripts pick up SLURM_CPUS_PER_TASK automatically, so no worker
 # count argument is needed. All configuration comes from
 # src/ConfigFiles/configuration_interpolant.toml; outputs land in
-# ResultsData/InterpolantResults/.
+# src/OutputResults/InterpolantResults/.
 #
 # Submit from this directory (so the relative logs/ path resolves):
 #   mkdir -p logs && sbatch run_interpolant_pipeline.sbatch

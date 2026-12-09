@@ -1,12 +1,7 @@
-### Configuration Files 
+# ConfigFiles
 
-This folder houses a variety of configuration files for use in data generation. The file type for each one is a `.toml` file which allows for easy variable definitions and comment inclusions. 
-
-The different configuration files are as follows:
-
-- `configuration.toml`: The main configuration file to run the main parameter sweep and mode selection. (TBD). 
-
-- `configuration_interpolant.toml`: A configuration file to create the four dimensional interpolant over $(\log_{10}(m_1), \log_{10}(m_2), a, e_0)$, at a constant $T$ value. Parameter bounds can be defined as well as skewing exponents, which dictate how much the random parameter samples along each parameter axis are skewed toward either the minimum or maximum values. This is achieved by transforming the distribution as $\mathcal{V(x)} = x_{\min} + (x_{\max} - x_{\min}) \times \mathcal{U}^{\beta}$, where we raise a uniform distribution to an exponent and make sure to shift and scale within defined bounds. One can then define the number of points to use along each axis. 
-
-- `configuration_parameter_generation.toml`: This configuration file dictates how the parameter samples are generated. The parameter labels are defined, and the length of this list is interpreted as the sample dimension, with the total sample number split across various sample phases, which by default are defined as "exploratory" and "validation". The exploratory samples can be generated either in the "bulk", the "boundary" or both of these. Where parameters samples individually while the other parameters are held at fixed extremal values. The ratios of how to split the samples within each section are defined, where we split the total samples across file sections, and then split the bulk and boundary samples if we choose the exploratory section. Filling fractions can be defined for each parameter axis to skew the distributions in a certain direction, as well as parameter boundaries for each of the defined parameter label values. If the variable `find_p0_base` is set to `true`, and we define the variable `p0_base_value` either as `"interpolant"` or a numerical value, we are choosing to use the trajectory module and the interpolant (or a constant $p_0$ base value) to adjust an array of $\delta p_0$ values to be the $p_0$ values. This is performed automatically by extracting the correct $p_0$ value at $T \text{ yr}$ from the interpolant, or defaulting to the minimum valid $p_0$ value from the trajectory grid. The multidimensional array of output samples are then adjusted to reflect this updated column. 
-
+| File | Used by |
+|---|---|
+| `configuration_interpolant.toml` | `src/Interpolant/`: parameter bounds, grid sizes and skewing of the $p_0$ interpolant grid. |
+| `configuration_parameter_generation.toml` | `src/SearchCode/script_sample_generation.py`: parameter bounds, sample numbers and sections ("exploratory", "validation"). |
+| `configuration.toml` | `src/SearchCode/parameter_sweep.py`: input/output files, thresholds, PSD curves and output options of the sweep. |
