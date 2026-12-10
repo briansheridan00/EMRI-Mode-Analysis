@@ -32,10 +32,11 @@ license: MIT
 version: 1.0.0
 references:
   - type: software
-    title: FastEMRIWaveforms (mode-indices-analysis fork)
+    title: FastEMRIWaveforms (mode-analysis-paper-v1.0 fork)
     authors:
       - name: FastEMRIWaveforms developers
-    repository-code: 'https://github.com/briansheridan00/FastEMRIWaveforms/tree/mode-indices-analysis'
+    repository-code: 'https://github.com/briansheridan00/FastEMRIWaveforms/tree/mode-analysis-paper-v1.0'
+    doi: 10.5281/zenodo.25066695
   - type: software
     title: FastEMRIWaveforms
     abbreviation: FEW
