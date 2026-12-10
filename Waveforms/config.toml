@@ -67,5 +67,5 @@ failed_mask_file = ""
 # -------------------------------------------------------------------------------------------
 [few]
 waveform_generator = "FastKerrEccentricEquatorialFluxExtended"
-amplitude_file = "ZNAmps_l18_m18_n256_DS2Outer_v1.h5"   # FEW amplitude data file (FEW file manager)
+amplitude_file = "ZNAmps_l24_m24_n183_DS2Outer_v8.h5"   # FEW amplitude data file (FEW file manager)
 noise_file = "LPA.txt"                                   # LISA ASD file (FEW file manager)
