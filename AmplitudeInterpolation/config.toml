@@ -1,0 +1,24 @@
+# ===========================================================================================
+# AmplitudeInterpolation configuration
+# Paths are relative to the project root (EMRI-Mode-Analysis/) unless absolute.
+# Read by amp_interp_error.py.
+# ===========================================================================================
+
+[amplitude_files]
+# Directory holding the FEW amplitude files. Empty -> $FEW_DATA_STORE, or FEW's default
+# download directory if that is unset.
+data_dir = ""
+# Original FEW amplitude interpolant (l <= 10, |n| <= 55; Chapman-Bird et al. 2025)
+original_file = "ZNAmps_l10_m10_n55_DS2Outer.h5"
+# Downsampled interpolant of the new mode set used in the paper
+new_file = "ZNAmps_l24_m24_n183_DS2Outer_v8.h5"
+
+[output]
+# Cached mismatches (the expensive step) and the text summary of the numbers quoted in the paper.
+# Empty -> these defaults.
+cache_file = "Data/amplitude_interpolation/amp_interp_error_data.npz"
+results_file = "Data/amplitude_interpolation/amp_interp_error_summary.txt"
+figures_dir = "Data/Figures/AmplitudeInterpolation"
+# Existing files (figures, caches, text results) are never overwritten unless this is true;
+# with false, existing files are kept and a note is printed.
+overwrite = false
