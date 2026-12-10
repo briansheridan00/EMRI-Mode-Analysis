@@ -34,7 +34,7 @@ the folder's `config.toml`.
 ## Installation
 
 Python >= 3.11. FEW is installed from the `mode-indices-analysis` branch of
-https://github.com/briansheridan00/FastEMRIWaveforms:
+[https://github.com/briansheridan00/FastEMRIWaveforms/](https://github.com/briansheridan00/FastEMRIWaveforms/tree/mode-indices-analysis):
 
 ```bash
 conda create -n few-env -c conda-forge python=3.12 pip cxx-compiler cmake ninja liblapacke
