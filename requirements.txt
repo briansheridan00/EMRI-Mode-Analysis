@@ -9,7 +9,7 @@ pandas==2.3.2
 # FastEMRIWaveforms (FEW), from the mode-indices-analysis branch of the fork used for this work.
 # It builds C++/Cython extensions: install into a conda environment with a C++ compiler, cmake,
 # ninja and liblapacke (see README.md), then run `few_files fetch` to download its data files.
-fastemriwaveforms @ git+https://github.com/briansheridan00/FastEMRIWaveforms.git@mode-indices-analysis
+fastemriwaveforms @ git+https://github.com/briansheridan00/FastEMRIWaveforms.git@mode-analysis-paper-v1.0
 
 # Optional: GPU backend for Waveforms/waveform_sweep_over_parameters.py (match your CUDA version)
 # fastemriwaveforms-cuda12x
