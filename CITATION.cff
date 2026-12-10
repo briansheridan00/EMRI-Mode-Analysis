@@ -1,0 +1,47 @@
+cff-version: 1.2.0
+title: EMRI-Mode-Analysis
+message: >-
+  If you use this software, please cite both this release
+  and the accompanying paper listed under preferred-citation.
+type: software
+authors:
+  - given-names: Brian
+    family-names: Sheridan
+    affiliation: University of Nottingham
+    orcid: 'https://orcid.org/0009-0000-1314-6795'
+  - given-names: Zachary
+    family-names: Nasipak
+    affiliation: University of Southampton
+    orcid: 'https://orcid.org/0000-0002-5109-9704'
+repository-code: 'https://github.com/briansheridan00/EMRI-Mode-Analysis'
+abstract: >-
+  Analysis code determining which harmonic modes (l, m, k, n)
+  of the FastEMRIWaveforms (FEW) Kerr eccentric equatorial
+  waveform model are needed across the extreme mass ratio
+  inspiral (EMRI) parameter space. It includes the parameter
+  sweep with mode selection, construction and validation of
+  an extended mode set, waveform SNR and mismatch comparisons
+  between mode sets, and amplitude interpolation error
+  analysis. This release reproduces the results and figures
+  of the accompanying paper.
+keywords:
+  - Gravitational Waves
+  - LISA
+  - EMRI
+  - Waveform modeling
+  - Mode selection
+license: MIT
+version: 1.0.0
+references:
+  - type: software
+    title: FastEMRIWaveforms (mode-indices-analysis fork)
+    authors:
+      - name: FastEMRIWaveforms developers
+    repository-code: 'https://github.com/briansheridan00/FastEMRIWaveforms/tree/mode-indices-analysis'
+  - type: software
+    title: FastEMRIWaveforms
+    abbreviation: FEW
+    authors:
+      - name: FastEMRIWaveforms developers
+    repository-code: 'https://github.com/BlackHolePerturbationToolkit/FastEMRIWaveforms'
+    doi: 10.5281/zenodo.3969004
