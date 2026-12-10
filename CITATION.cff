@@ -29,7 +29,7 @@ keywords:
   - Waveform modeling
   - Mode selection
 license: MIT
-version: 1.0.0
+version: 1.0.1
 references:
   - type: software
     title: FastEMRIWaveforms (mode-analysis-paper-v1.0 fork)
