@@ -25,7 +25,7 @@ Each folder has its own `README.md` and (for the analysis folders) a `config.tom
 
 ## Data
 
-Data: [tbd]
+Data: [Zenodo https://doi.org/10.5281/zenodo.25016547](https://doi.org/10.5281/zenodo.25016547)
 
 Input data and results live in `Data/` (not in the repository). Each analysis folder's
 `config.toml` sets the file locations, with defaults inside `Data/`. Figures are saved to
