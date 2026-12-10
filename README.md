@@ -21,6 +21,7 @@ Each folder has its own `README.md` and (for the analysis folders) a `config.tom
 2. `src/SearchCode/`: generate parameter samples, then run the parameter sweep (HPC).
 3. `ParameterSweepAnalysis/`: build the new mode set and make the figures.
 4. `Waveforms/`, `CurrentModeSpace/`: waveform comparisons and the current mode space.
+5. `AmplitudeInterpolation/`: interpolation error of the downsampled amplitude grids.
 
 ## Data
 
