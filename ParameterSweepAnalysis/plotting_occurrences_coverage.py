@@ -2,6 +2,7 @@
 # Plots built from the data computed in occurrence_coverage_computation.py:
 #   * plot_mode_occurrence_2x2(): union of selected modes in (l, m) and (l, n), coloured by
 #     the largest power threshold (flat PSD, top) / distance (LISA PSD, bottom) selecting them.
+#     The old mode range (l <= 10, 0 <= m <= l / |n| <= 55) is outlined in red (OLD_MODE_BOX).
 #   * plot_param_coverage_2x2(): binned minimum threshold/distance at which samples are
 #     contained in the containment modes, over parameter pairs, with an optional inset zoom.
 #   * plot_mode_containment_comparison_2x3(): contained / not contained samples at one
@@ -19,6 +20,7 @@ import matplotlib.patches as mpatches
 import matplotlib.pyplot as plt
 import matplotlib.ticker as mticker
 import numpy as np
+from matplotlib.collections import LineCollection
 from matplotlib.colors import BoundaryNorm, ListedColormap
 from scipy.ndimage import maximum_filter
 from scipy.stats import binned_statistic_2d
@@ -62,6 +64,13 @@ param_bin_sizes = {
     "log10_m1": 0.025,
     "log10_m2": 0.05,
 }
+
+# Old mode range outlined (solid red) on the mode occurrence plot (same range as old_mode_set.py):
+#   (l, m) panels: l_min <= l <= l_max and 0 <= m <= l
+#   (l, n) panels: l_min <= l <= l_max and n_min <= n <= n_max
+# None -> no outline.
+OLD_MODE_BOX = {"l_min": 2, "l_max": 10, "n_min": -55, "n_max": 55}
+OLD_MODE_BOX_STYLE = dict(colors="red", linewidths=1.0, zorder=6)
 
 # Mode containment 2x3 scatter: threshold/distance level index per PSD
 level_idx_flat = 2  # e.g., level 0 for flat PSD
@@ -113,6 +122,26 @@ def _common_mode_grid(mode_dicts, xlim, ylim, extended_modes=None):
         m_vals = np.union1d(m_vals, extended_modes[:, 1])
         n_vals = np.union1d(n_vals, extended_modes[:, 3])
     return l_vals.astype(int), m_vals.astype(int), n_vals.astype(int)
+
+
+def _outline_cells(ax, cell_mask, **line_kw):
+    """Draw the outer boundary of the True cells of cell_mask (rows = y index, cols = x
+    index; cell (i, j) spans [j - 0.5, j + 0.5] x [i - 0.5, i + 0.5]) as line segments,
+    so any region (box or staircase) is outlined exactly along the cell edges."""
+    mask = np.pad(np.asarray(cell_mask, dtype=bool), 1)
+    segments = []
+    for i, j in zip(*np.nonzero(mask)):
+        y, x = i - 1, j - 1  # undo the padding
+        if not mask[i - 1, j]:
+            segments.append([(x - 0.5, y - 0.5), (x + 0.5, y - 0.5)])  # bottom
+        if not mask[i + 1, j]:
+            segments.append([(x - 0.5, y + 0.5), (x + 0.5, y + 0.5)])  # top
+        if not mask[i, j - 1]:
+            segments.append([(x - 0.5, y - 0.5), (x - 0.5, y + 0.5)])  # left
+        if not mask[i, j + 1]:
+            segments.append([(x + 0.5, y - 0.5), (x + 0.5, y + 0.5)])  # right
+    if segments:
+        ax.add_collection(LineCollection(segments, capstyle="projecting", **line_kw))
 
 
 def _remap_to_grid(base_map, rows_base, cols_base, rows_new, cols_new):
@@ -167,6 +196,8 @@ def plot_mode_occurrence_2x2(
     panel_labels=("(a)", "(b)", "(c)", "(d)"),  # row-major: TL, TR, BL, BR
     figsize=None,  # defaults to (PRD_TEXT_W, 5.4)
     cmap_name="viridis",
+    old_mode_box=None,  # e.g. OLD_MODE_BOX: outline the old mode range in solid red
+    old_mode_box_style=None,  # LineCollection keywords (default OLD_MODE_BOX_STYLE)
 ):
     """2x2 mode occurrence grid.
 
@@ -174,6 +205,8 @@ def plot_mode_occurrence_2x2(
     - Bottom row: LISA PSD, (l, m) and (l, n).
     Each row has its own colorbar (power thresholds for flat, distances for LISA).
     Panels are labelled (a)-(d), left to right, top to bottom.
+    With old_mode_box = {"l_min", "l_max", "n_min", "n_max"}, the old mode range is outlined:
+    l_min <= l <= l_max with 0 <= m <= l in (l, m), and n_min <= n <= n_max in (l, n).
     Returns (fig, axes).
     """
     mode_dicts = [mode_data_flat, mode_data_LISA]
@@ -222,6 +255,15 @@ def plot_mode_occurrence_2x2(
         if extended_modes is not None:
             _overlay_extended_hatch(ax_lm, lm_map, extended_modes[:, 1], extended_modes[:, 0], m_vals, l_vals)
             _overlay_extended_hatch(ax_ln, ln_map, extended_modes[:, 3], extended_modes[:, 0], n_vals, l_vals)
+
+        # Old mode range outline (on top of the cells and grid lines)
+        if old_mode_box is not None:
+            box_kw = old_mode_box_style if old_mode_box_style is not None else OLD_MODE_BOX_STYLE
+            l_in = (l_vals >= old_mode_box["l_min"]) & (l_vals <= old_mode_box["l_max"])
+            old_lm = l_in[None, :] & (m_vals[:, None] >= 0) & (m_vals[:, None] <= l_vals[None, :])
+            old_ln = l_in[None, :] & (n_vals[:, None] >= old_mode_box["n_min"]) & (n_vals[:, None] <= old_mode_box["n_max"])
+            _outline_cells(ax_lm, old_lm, **box_kw)
+            _outline_cells(ax_ln, old_ln, **box_kw)
 
         # Cell grid lines (cell boundaries at index +/- 0.5)
         ax_lm.vlines(np.arange(-0.5, len(l_vals)), extent_lm[2], extent_lm[3], **grid_kw)
@@ -903,6 +945,7 @@ def main():
         ylim=(-200, 200),
         panel_labels=("(a)", "(b)", "(c)", "(d)"),
         cmap_name="viridis",
+        old_mode_box=OLD_MODE_BOX,  # solid red outline of the old mode range
     )
     save_figure(fig_modes, FIG_DIR / "emri_mode_occurrence_2x2_flat_LISA.pdf", dpi=250, overwrite=OVERWRITE)
 
