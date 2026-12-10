@@ -10,8 +10,9 @@
 # With [waveform_sweep] calculate_eff_snr = true in Waveforms/config.toml, the effective SNR
 # from the LISA-weighted integrated mode powers is also saved (snr_eff_full, snr_eff_10_55).
 #
-# Output: one HDF5 file, Data/waveform_data/<data_file_name> (Waveforms/config.toml), read by
-# waveform_data_analysis.py, mismatch_kappa0_vs_snr.py and plot_effective_vs_full_snr.py.
+# Output: one HDF5 file, Data/waveform_data/<output_file_name> ([waveform_sweep] in
+# Waveforms/config.toml), separate from the paper data files. To analyse it, point
+# [waveform_snr_runs] data_file_name (and/or kappa0_data_file_name) at it.
 # An existing file is never overwritten unless overwrite = true.
 #
 # Usage (from any directory; a GPU is recommended):
@@ -55,7 +56,7 @@ from Waveforms.config import (
     EFF_SNR_DISTANCE_GPC,
     EFFECTIVE_SNR_DATASETS,
     OVERWRITE,
-    WAVEFORM_DATA_FILE,
+    SWEEP_OUTPUT_FILE,
 )
 
 # Import ASD LISA curve 
@@ -659,9 +660,9 @@ CACHE_REFERENCE_FD = True
 # and plot_effective_vs_full_snr.py. Dataset names from config.toml (EFFECTIVE_SNR_DATASETS).
 EFF_SNR_BOX = {"l_max": 10, "n_max": 55}  # same box as small_modes_list (box_small)
 
-# Output: the waveform data file in Data/waveform_data/ ([waveform_snr_runs] in config.toml),
-# the same file waveform_data_analysis.py and plot_effective_vs_full_snr.py read.
-OUTPUT_HDF5_PATH = WAVEFORM_DATA_FILE
+# Output: Data/waveform_data/<output_file_name> ([waveform_sweep] in config.toml), kept separate
+# from the paper data files; set [waveform_snr_runs] data_file_name to it to analyse it.
+OUTPUT_HDF5_PATH = SWEEP_OUTPUT_FILE
 
 # ===========================
 # Initialize Output Arrays with NaNs
@@ -825,7 +826,7 @@ if __name__ == "__main__":
     # ===========================
     # Save Results to HDF5 File
 
-    output_hdf5_path = OUTPUT_HDF5_PATH  # Data/waveform_data/<data_file_name> (config.toml)
+    output_hdf5_path = OUTPUT_HDF5_PATH  # Data/waveform_data/<output_file_name> (config.toml)
     print(f"\nSaving results to HDF5 file: '{output_hdf5_path}'...")
 
     # legacy 2D/1D datasets hold the untapered results (or the first setting)

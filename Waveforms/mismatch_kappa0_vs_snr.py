@@ -5,8 +5,8 @@
 # Requires a waveform data file containing the threshold kappa = 0 (e.g. the v3 runs,
 # waveform_sweep_results_taper_random_v3.h5, thresholds [0, 1e-6]).
 #
-# Data file and taper cycles from Waveforms/config.toml ([waveform_snr_runs] data_file /
-# data_file_name, taper_cycles; -1 = no taper), or from the command line.
+# Data file and taper cycles from Waveforms/config.toml ([waveform_snr_runs] kappa0_data_file /
+# kappa0_data_file_name, taper_cycles; -1 = no taper), or from the command line.
 #
 # Usage (from any directory):
 #   python Waveforms/mismatch_kappa0_vs_snr.py [--data-file path/to/file.h5] [--taper 2]
@@ -25,7 +25,7 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from src.AnalysisCode.global_utility_functions import save_figure
 from src.AnalysisCode.plotting_functions import PRD_COL_W, apply_plot_style
-from Waveforms.config import FIGURES_ROOT, OVERWRITE, TAPER_CYCLES
+from Waveforms.config import FIGURES_ROOT, KAPPA0_DATA_FILE, OVERWRITE, TAPER_CYCLES
 from Waveforms.waveform_data_analysis import (
     find_taper_index,
     find_threshold_index,
@@ -124,13 +124,14 @@ def plot_mismatch_kappa0_vs_snr(
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Mismatch at kappa = 0 versus SNR.")
     parser.add_argument("--data-file", type=Path, default=None,
-                        help="Waveform sweep results HDF5 file (overrides config.toml).")
+                        help="Waveform runs with kappa = 0 (overrides config.toml).")
     parser.add_argument("--taper", type=float, default=TAPER_CYCLES,
                         help="Taper cycles (value in the file's taper_cycles; -1 = no taper). "
                              "Default: taper_cycles in config.toml.")
     args = parser.parse_args(argv)
 
-    snr_run_location = resolve_data_file(args.data_file)
+    # kappa = 0 waveform runs: --data-file, else [waveform_snr_runs] kappa0_data_file(_name)
+    snr_run_location = resolve_data_file(args.data_file if args.data_file is not None else KAPPA0_DATA_FILE)
     if not has_threshold(snr_run_location, 0.0):
         with h5py.File(snr_run_location, "r") as f:
             thresholds = np.array(f["thresholds"])

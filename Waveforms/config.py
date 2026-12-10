@@ -28,12 +28,23 @@ OVERWRITE = bool(CONFIG["output"].get("overwrite", False))  # replace existing f
 FIGURES_ROOT = config_path(CONFIG["output"].get("figures_dir"), default=DEFAULT_FIGURES_ROOT)
 RESULTS_ROOT = config_path(CONFIG["output"].get("root_dir"), default=DEFAULT_RESULTS_ROOT)
 
-# --- Waveform data file: written by waveform_sweep_over_parameters.py, read by the others ---
-# data_file (full path) if given, else Data/waveform_data/<data_file_name>
+def _data_file(section, key, default_name):
+    """Full path from <key>_file if given, else Data/waveform_data/<key>_file_name."""
+    name = section.get(f"{key}_file_name") or default_name
+    return config_path(section.get(f"{key}_file"), default=f"{WAVEFORM_DATA_DIR}/{name}")
+
+
+# --- Waveform data files (read by the analysis / plotting scripts) ---
 _runs = CONFIG["waveform_snr_runs"]
+# Main waveform runs (thresholds 1e-5 ... 1e-1)
 WAVEFORM_DATA_FILE_NAME = _runs.get("data_file_name") or DEFAULT_WAVEFORM_DATA_FILE_NAME
-WAVEFORM_DATA_FILE = config_path(_runs.get("data_file"),
-                                 default=f"{WAVEFORM_DATA_DIR}/{WAVEFORM_DATA_FILE_NAME}")
+WAVEFORM_DATA_FILE = _data_file(_runs, "data", DEFAULT_WAVEFORM_DATA_FILE_NAME)
+# Waveform runs including the power threshold kappa = 0
+KAPPA0_DATA_FILE = _data_file(_runs, "kappa0_data", WAVEFORM_DATA_FILE_NAME)
+# Effective SNRs: own file if configured, else the main waveform data file
+EFFECTIVE_SNR_FILE = (_data_file(_runs, "effective_snr", None)
+                      if (_runs.get("effective_snr_file") or _runs.get("effective_snr_file_name"))
+                      else WAVEFORM_DATA_FILE)
 
 # Taper cycles used for the SNR comparisons (value of the file's taper_cycles; -1 = no taper)
 TAPER_CYCLES = float(_runs.get("taper_cycles", 2))
@@ -51,6 +62,8 @@ SNR_COMPARISON_COLOR_PARAM = _runs.get("snr_comparison_color_param", "a")
 
 # --- waveform_sweep_over_parameters.py: effective SNR toggle and settings ---
 _sweep = CONFIG.get("waveform_sweep", {})
+# Output file of a new sweep (kept separate from the paper data files above)
+SWEEP_OUTPUT_FILE = _data_file(_sweep, "output", DEFAULT_WAVEFORM_DATA_FILE_NAME)
 CALCULATE_EFF_SNR = bool(_sweep.get("calculate_eff_snr", False))
 EFF_SNR_AMPLITUDE_FILE = _sweep.get("eff_snr_amplitude_file") or None  # None -> FEW default
 EFF_SNR_DISTANCE_GPC = float(_sweep.get("eff_snr_distance_gpc", 1.0))

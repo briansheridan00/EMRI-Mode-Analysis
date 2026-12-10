@@ -14,24 +14,28 @@
 #   8. Fraction of retained modes at kappa = 0 versus SNR.
 #   9. Effective SNR versus waveform SNR, with a residual panel (eff - wf) / wf, for the full
 #      mode set (snr_eff_full vs snr_full_by_taper) and the l <= 10, |n| <= 55 box (snr_eff_10_55
-#      vs snr_10_55_by_taper). The effective SNR (mode-power proxy) is stored in the same file
-#      for the same parameter samples, so the comparison is one-to-one (no parameter matching).
-#      Each comparison runs only if its dataset exists.
-# Section 8 only runs if the file contains the power threshold kappa = 0; the other
-# sections use the non-zero thresholds only.
+#      vs snr_10_55_by_taper). The effective SNR (mode-power proxy) is read from the effective
+#      SNR file (or the main file) for the same parameter samples, so the comparison is
+#      one-to-one (the parameter points are checked to match). Each comparison runs only if
+#      its dataset exists.
+#
+# Data files (Waveforms/config.toml [waveform_snr_runs], all in Data/waveform_data/):
+#   * main waveform runs (data_file_name, thresholds 1e-5 ... 1e-1): sections 1-6 and 9,
+#   * kappa = 0 waveform runs (kappa0_data_file_name): section 8,
+#   * effective SNRs (effective_snr_file_name): section 9.
+# Sections 1-6 use the non-zero thresholds only.
 # Taper cycles are chosen by value (taper_cycles dataset); -1 means no taper is used.
 #
 # Everything printed is also written to a text file of results.
-# Expected datasets in the file: parameters [a, e0, p0, theta, m1, m2], taper_cycles,
-# thresholds (kappa = 0 optional), full_modes, num_modes_kept, snr_full_by_taper,
-# snr_10_55_by_taper, mismatch_by_taper and l10_n55_mismatch_by_taper (+ the effective SNR
-# datasets snr_eff_full / snr_eff_10_55 for section 9). The file is written by
+# Expected datasets in the waveform files: parameters [a, e0, p0, theta, m1, m2],
+# taper_cycles, thresholds, full_modes, num_modes_kept, snr_full_by_taper, snr_10_55_by_taper,
+# mismatch_by_taper and l10_n55_mismatch_by_taper; in the effective SNR file: parameters,
+# snr_eff_full / snr_eff_10_55. Waveform files are written by
 # Waveforms/waveform_sweep_over_parameters.py.
 #
 # Usage (from any directory):
-#   python Waveforms/waveform_data_analysis.py --data-file path/to/waveform_sweep_results.h5
-# or set [waveform_snr_runs] data_file in Waveforms/config.toml. With neither, the file
-# Data/waveform_data/<data_file_name> (data_file_name from config.toml) is used.
+#   python Waveforms/waveform_data_analysis.py [--data-file path/to/main_waveform_runs.h5]
+# Without --data-file, the main waveform file from config.toml is used.
 
 from pathlib import Path
 import argparse
@@ -58,6 +62,8 @@ from src.AnalysisCode.global_utility_functions import can_write, config_path, lo
 from src.AnalysisCode.plotting_functions import PRD_COL_W, apply_plot_style
 from Waveforms.config import (
     EFFECTIVE_SNR_DATASETS,
+    EFFECTIVE_SNR_FILE,
+    KAPPA0_DATA_FILE,
     WAVEFORM_DATA_FILE,
     WAVEFORM_DATA_FILE_NAME,
     WAVEFORM_SNR_DATASETS,
@@ -956,15 +962,25 @@ def _summary(name, x):
 
 
 def load_snr_comparison(file_location, taper_idx, effective_snr_dataset="snr_eff_full",
-                        waveform_snr_dataset="snr_full_by_taper"):
+                        waveform_snr_dataset="snr_full_by_taper", effective_snr_file=None):
     """Parameters, waveform SNR (waveform_snr_dataset at taper_idx, e.g. snr_full_by_taper or
     snr_10_55_by_taper) and effective SNR of the same mode set.
+    The effective SNR is read from effective_snr_file (None -> file_location); its parameter
+    points must match those of the waveform file.
     The effective SNR dataset may be 1D (n_samples,) or per taper (n_samples, n_taper).
     Returns (params, wf_snr, eff_snr)."""
+    if effective_snr_file is None:
+        effective_snr_file = file_location
     with h5py.File(file_location, "r") as f:
         params = f["parameters"][()]  # [a, e0, p0, theta, m1, m2]
         wf_snr = f[waveform_snr_dataset][:, taper_idx]
         n_taper = len(f["taper_cycles"])
+    with h5py.File(effective_snr_file, "r") as f:
+        if "parameters" in f:
+            params_eff = f["parameters"][()]
+            if params_eff.shape != params.shape or not np.allclose(params_eff, params):
+                raise ValueError(f"The parameter points of {effective_snr_file} and "
+                                 f"{file_location} differ: the SNRs cannot be compared one-to-one.")
         eff_ds = f[effective_snr_dataset]
         if eff_ds.ndim == 1:
             eff_snr = eff_ds[()]
@@ -1129,23 +1145,33 @@ def plot_waveform_vs_effective_snr(
     return fig, (ax, ax_res)
 
 
-def run_snr_comparison(file_location, taper_idx, taper_cycles_value, mode_set="full"):
+def run_snr_comparison(file_location, taper_idx, taper_cycles_value, mode_set="full",
+                       effective_snr_file=None):
     """Section 9: statistics and figure for one mode set ("full" or "10_55"), skipped if its
-    effective SNR dataset is missing."""
+    effective SNR dataset is missing. The effective SNR is read from effective_snr_file
+    (None -> file_location)."""
+    if effective_snr_file is None:
+        effective_snr_file = file_location
     eff_dataset = EFFECTIVE_SNR_DATASETS[mode_set]
     wf_dataset = WAVEFORM_SNR_DATASETS[mode_set]
+    has_eff = Path(effective_snr_file).exists()
+    if has_eff:
+        with h5py.File(effective_snr_file, "r") as f:
+            has_eff = eff_dataset in f
     with h5py.File(file_location, "r") as f:
-        has_eff = eff_dataset in f
         has_wf = wf_dataset in f
     print(f"\n=== Effective SNR ('{eff_dataset}') vs waveform SNR ('{wf_dataset}') | taper "
           f"{taper_cycles_value:g} cycles (one-to-one samples) ===")
+    print(f"  Effective SNR file: {effective_snr_file}")
     if not (has_eff and has_wf):
         missing = [d for d, ok in ((eff_dataset, has_eff), (wf_dataset, has_wf)) if not ok]
-        print(f"  Dataset(s) {missing} not in this file: skipping the '{mode_set}' comparison "
-              "(run waveform_sweep_over_parameters.py with calculate_eff_snr = true).")
+        print(f"  Dataset(s) {missing} not found: skipping the '{mode_set}' comparison "
+              "(set effective_snr_file_name in Waveforms/config.toml, or run "
+              "waveform_sweep_over_parameters.py with calculate_eff_snr = true).")
         return
 
-    params, wf_snr, eff_snr = load_snr_comparison(file_location, taper_idx, eff_dataset, wf_dataset)
+    params, wf_snr, eff_snr = load_snr_comparison(file_location, taper_idx, eff_dataset, wf_dataset,
+                                                  effective_snr_file=effective_snr_file)
     valid, rel_diff, large = report_snr_comparison(params, wf_snr, eff_snr, rel_diff_tol=REL_DIFF_TOL)
     if not np.any(valid):
         print("  No valid samples to plot.")
@@ -1268,19 +1294,26 @@ def run_analysis(snr_run_location):
 
     # 9. Effective SNR versus waveform SNR (one-to-one samples; skipped if the dataset is missing)
     for mode_set in SNR_COMPARISON_MODE_SETS:
-        run_snr_comparison(snr_run_location, taper_idx_main, taper_cycles[taper_idx_main], mode_set=mode_set)
+        run_snr_comparison(snr_run_location, taper_idx_main, taper_cycles[taper_idx_main], mode_set=mode_set,
+                           effective_snr_file=EFFECTIVE_SNR_FILE)
 
-    # 8. kappa = 0 analysis, only if the file contains that power threshold
+    # 8. kappa = 0 analysis, from the kappa = 0 waveform runs (KAPPA0_DATA_FILE; the main file
+    # is used if it contains kappa = 0 itself). Skipped if neither has that power threshold.
     # (7. Mismatch at kappa = 0 versus SNR: Waveforms/mismatch_kappa0_vs_snr.py)
-    if not has_threshold(snr_run_location, 0.0):
-        print("\nThreshold kappa = 0 not in this file: skipping the fraction of retained "
-              "modes analysis.")
+    kappa0_location = snr_run_location
+    if not has_threshold(kappa0_location, 0.0):
+        kappa0_location = KAPPA0_DATA_FILE
+    if not (Path(kappa0_location).exists() and has_threshold(kappa0_location, 0.0)):
+        print("\nThreshold kappa = 0 not in the waveform data files: skipping the fraction of "
+              "retained modes analysis (set kappa0_data_file_name in Waveforms/config.toml).")
         return
+    print(f"\nkappa = 0 waveform data file: {kappa0_location}")
+    taper_idx_kappa0 = find_taper_index(kappa0_location, TAPER_CYCLES)
 
     # 8. Fraction of retained modes at kappa = 0
-    frac_kept = compute_retained_mode_fraction(snr_run_location, offset=RETAINED_MODES_OFFSET)
-    fig, ax = plot_retained_mode_fraction_vs_snr(snr_run_location, frac_kept, taper_idx=taper_idx_main)
-    save_figure(fig, FIG_DIR / f"retained_mode_fraction_kappa0_vs_snr_taper{taper_cycles[taper_idx_main]:g}.pdf", overwrite=OVERWRITE)
+    frac_kept = compute_retained_mode_fraction(kappa0_location, offset=RETAINED_MODES_OFFSET)
+    fig, ax = plot_retained_mode_fraction_vs_snr(kappa0_location, frac_kept, taper_idx=taper_idx_kappa0)
+    save_figure(fig, FIG_DIR / f"retained_mode_fraction_kappa0_vs_snr_taper{TAPER_CYCLES:g}.pdf", overwrite=OVERWRITE)
 
 
 def main(argv=None):

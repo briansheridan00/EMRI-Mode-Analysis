@@ -1,9 +1,9 @@
 """Plot the effective (mode-selector) SNR against the full-waveform SNR.
 
-Reads the waveform data file written by waveform_sweep_over_parameters.py
-(Data/waveform_data/<data_file_name> from Waveforms/config.toml, or --data-file),
-which holds the parameters, the waveform SNRs and the effective SNRs for the same
-parameter points:
+Reads the waveform data file (Data/waveform_data/<data_file_name> from
+Waveforms/config.toml, or --data-file) and the effective SNR file
+(<effective_snr_file_name>, or --eff-file; empty -> the waveform data file), which hold
+the same parameter points (checked to match):
     parameters                          [a, e0, p0, theta, m1, m2]
     snr_eff_full / snr_eff_10_55        effective SNR (all modes / l <= 10, |n| <= 55)
     snr_full_by_taper / snr_10_55_by_taper   waveform SNR per taper (taper_cycles)
@@ -15,7 +15,7 @@ is skipped if snr_eff_10_55 is not in the file.
 
 Usage (from any directory):
     python Waveforms/plot_effective_vs_full_snr.py \
-        [--data-file path.h5] [--taper 2 | --taper none] [--modes full|10_55] \
+        [--data-file path.h5] [--eff-file path.h5] [--taper 2 | --taper none] [--modes full|10_55] \
         [--color-by a] [-o effective_vs_full_snr.pdf] [--show]
 """
 
@@ -35,6 +35,7 @@ from src.AnalysisCode.global_utility_functions import save_figure
 from src.AnalysisCode.plotting_functions import apply_plot_style
 from Waveforms.config import (
     EFFECTIVE_SNR_DATASETS,
+    EFFECTIVE_SNR_FILE,
     FIGURES_ROOT,
     OVERWRITE,
     SNR_COMPARISON_COLOR_PARAM,
@@ -58,21 +59,32 @@ def parse_taper(value):
     return None if str(value).lower() == "none" else float(value)
 
 
-def load_snrs(data_file, modes="full", taper=TAPER_CYCLES):
+def load_snrs(data_file, modes="full", taper=TAPER_CYCLES, eff_file=None):
     """Parameters, effective SNR and waveform SNR of one mode set ("full" or "10_55").
+    The effective SNR is read from eff_file (None -> data_file), whose parameter points must
+    match those of data_file.
     The waveform SNR is the snr_<modes>_by_taper column at `taper`; with taper None (or
     no per-taper dataset / no such taper in the file) the untapered snr_<modes> is used.
-    Returns (params, rho_eff, rho_wf, label) or None if the effective SNR is not in the file."""
+    Returns (params, rho_eff, rho_wf, label) or None if the effective SNR is not found."""
+    if eff_file is None:
+        eff_file = data_file
     eff_name = EFFECTIVE_SNR_DATASETS[modes]
     by_taper_name = WAVEFORM_SNR_DATASETS[modes]
     legacy_name = f"snr_{modes}"
-    with h5py.File(data_file, "r") as f:
+    with h5py.File(eff_file, "r") as f:
         if eff_name not in f:
-            print(f"Dataset '{eff_name}' not in {data_file}: skipping the '{modes}' plot "
-                  "(run waveform_sweep_over_parameters.py with calculate_eff_snr = true).")
+            print(f"Dataset '{eff_name}' not in {eff_file}: skipping the '{modes}' plot "
+                  "(set effective_snr_file_name in Waveforms/config.toml, or run "
+                  "waveform_sweep_over_parameters.py with calculate_eff_snr = true).")
             return None
-        params = f["parameters"][()]
         rho_eff = f[eff_name][()]
+        params_eff = f["parameters"][()] if "parameters" in f else None
+    with h5py.File(data_file, "r") as f:
+        params = f["parameters"][()]
+        if params_eff is not None and (params_eff.shape != params.shape
+                                       or not np.allclose(params_eff, params)):
+            raise ValueError(f"The parameter points of {eff_file} and {data_file} differ: "
+                             "the SNRs cannot be compared one-to-one.")
 
         k = None
         if taper is not None and by_taper_name in f and "taper_cycles" in f:
@@ -102,6 +114,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--data-file", default=None,
                         help="waveform data file (default: [waveform_snr_runs] in Waveforms/config.toml)")
+    parser.add_argument("--eff-file", default=None,
+                        help="effective SNR file (default: [waveform_snr_runs] effective_snr_file_name)")
     parser.add_argument("--taper", type=parse_taper, default=TAPER_CYCLES,
                         help="waveform taper in cycles (-1 = untapered column); 'none' uses the "
                              "legacy untapered snr_<modes> dataset (default: taper_cycles in config.toml)")
@@ -118,9 +132,14 @@ def main():
             f"Waveform data file not found: {data_file}. Generate it with "
             "Waveforms/waveform_sweep_over_parameters.py or pass --data-file path/to/file.h5."
         )
+    eff_file = Path(args.eff_file) if args.eff_file else EFFECTIVE_SNR_FILE
+    if not eff_file.exists():
+        raise FileNotFoundError(f"Effective SNR file not found: {eff_file}. Pass --eff-file "
+                                "path/to/file.h5 or set effective_snr_file_name in config.toml.")
     print(f"[data] Using waveform data file: {data_file}")
+    print(f"[data] Using effective SNR file: {eff_file}")
 
-    loaded = load_snrs(data_file, modes=args.modes, taper=args.taper)
+    loaded = load_snrs(data_file, modes=args.modes, taper=args.taper, eff_file=eff_file)
     if loaded is None:
         return
     params, rho_eff, rho_wf, taper_label = loaded

@@ -15,20 +15,29 @@ overwrite = false
 
 
 # -------------------------------------------------------------------------------------------
-# Waveform data file: written by waveform_sweep_over_parameters.py, read by
-# waveform_data_analysis.py and plot_effective_vs_full_snr.py
+# Waveform data files (all in Data/waveform_data/, same 5000 random parameter points).
+# Each entry: full path (*_file) or a file name inside Data/waveform_data/ (*_file_name);
+# the full path wins if given. --data-file on the command line overrides both.
 # -------------------------------------------------------------------------------------------
 [waveform_snr_runs]
-# HDF5 file with the waveform SNR / mismatch runs (random samples, several taper cycle
-# counts and power thresholds). Priority (when reading): --data-file on the command line,
-# then data_file, then Data/waveform_data/<data_file_name>. The sweep writes to the same file.
-data_file = ""                                       # Full path (optional)
-data_file_name = "waveform_sweep_results_taper_random_v3.h5"  # File name inside Data/waveform_data/ (v3: includes kappa = 0)
+# Main waveform runs (thresholds 1e-5 ... 1e-1): read by waveform_data_analysis.py and
+# plot_effective_vs_full_snr.py.
+data_file = ""
+data_file_name = "waveform_sweep_results_taper_random_v2.h5"
+# Waveform runs with the power threshold kappa = 0: read by mismatch_kappa0_vs_snr.py and
+# section 8 (retained modes at kappa = 0) of waveform_data_analysis.py.
+kappa0_data_file = ""
+kappa0_data_file_name = "waveform_sweep_results_taper_random_v3.h5"
+# Effective SNRs (snr_eff_full, snr_eff_10_55) for the same parameter points. Empty -> read
+# from the main waveform data file (as written by waveform_sweep_over_parameters.py with
+# calculate_eff_snr = true).
+effective_snr_file = ""
+effective_snr_file_name = "effective_snr_results_random.h5"
 # Taper cycles (values of the file's taper_cycles dataset; -1 = no taper)
 taper_cycles = 2               # SNR selections, mismatch at kappa = 0, retained modes
 plot_taper_cycles = [2]        # one figure per value for the per-taper plots, e.g. [-1, 2]
-# Effective SNR (mode-power proxy) stored in the same file for the same samples, compared with
-# the waveform SNR of the same mode set at taper_cycles. Shape (n_samples,) or (n_samples, n_taper).
+# Effective SNR (mode-power proxy) datasets, compared with the waveform SNR of the same mode set
+# at taper_cycles. Shape (n_samples,) or (n_samples, n_taper).
 effective_snr_dataset = "snr_eff_full"         # all modes          vs snr_full_by_taper
 effective_snr_10_55_dataset = "snr_eff_10_55"  # l <= 10, |n| <= 55 vs snr_10_55_by_taper
 snr_comparison_color_param = "a"   # colour of the SNR comparison: a, e0, p0, theta, m1 or m2
@@ -37,8 +46,12 @@ snr_comparison_color_param = "a"   # colour of the SNR comparison: a, e0, p0, th
 # waveform_sweep_over_parameters.py
 # -------------------------------------------------------------------------------------------
 [waveform_sweep]
+# Output of a new sweep: file name inside Data/waveform_data/ (or a full path in output_file).
+# Kept separate from the paper data above; point data_file_name etc. at it to analyse it.
+output_file = ""
+output_file_name = "waveform_sweep_results_random.h5"
 # Also compute the effective SNR (loads a second copy of the amplitude data: more RAM). Saves
-# snr_eff_full (all modes) and snr_eff_10_55 (l <= 10, |n| <= 55) to the waveform data file.
+# snr_eff_full (all modes) and snr_eff_10_55 (l <= 10, |n| <= 55) to the output file.
 calculate_eff_snr = false
 eff_snr_amplitude_file = ""   # Empty -> FEW's default file (the one the waveform generator loads)
 eff_snr_distance_gpc = 1.0    # Luminosity distance [Gpc] (the waveforms use dist = 1 Gpc)
